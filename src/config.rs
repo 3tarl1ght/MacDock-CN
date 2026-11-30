@@ -34,6 +34,10 @@ pub struct Config {
     pub window_fan: bool,
     /// A tap of the Windows key opens Spotlight instead of Start.
     pub win_spotlight: bool,
+    /// Christmas touches (snow, festive dock dots, calendar countdown): "auto" (December only), "on", "off"
+    pub seasonal: String,
+    /// snow drifting through the menu bar while the Christmas theme is on
+    pub snow: bool,
     /// A Downloads folder item before the Trash; click lists the newest files.
     pub downloads_stack: bool,
     /// The battery percentage next to the battery icon (off like macOS; still shown at 20% or less).
@@ -86,6 +90,20 @@ impl Config {
     }
 
     /// Genie length in seconds for a minimize (false) or a restore (true).
+    /// The Christmas theme is on now: always, never, or (auto) through December.
+    pub fn festive(&self) -> bool {
+        match self.seasonal.as_str() {
+            "on" => true,
+            "off" => false,
+            _ => unsafe { windows::Win32::System::SystemInformation::GetLocalTime() }.wMonth == 12,
+        }
+    }
+
+    /// Snow is falling: the theme is on, snow is wanted and motion is not reduced.
+    pub fn snowing(&self) -> bool {
+        self.snow && !self.reduce_motion && self.festive()
+    }
+
     pub fn genie_secs(&self, restore: bool) -> f64 {
         let s = if self.reduce_motion { 0.15 } else { self.genie_ms / 1000.0 };
         if restore { s * 0.5 / 0.56 } else { s }
@@ -136,6 +154,8 @@ impl Default for Config {
             show_recents: true,
             window_fan: true,
             win_spotlight: false,
+            seasonal: "auto".into(),
+            snow: true,
             downloads_stack: true,
             desktop_widgets: true,
             widget_items: vec!["clock".into(), "date".into(), "battery".into(), "system".into()],
@@ -197,12 +217,18 @@ impl Config {
         b("ShowRecents", &mut c.show_recents);
         b("WindowFan", &mut c.window_fan);
         b("WinKeySpotlight", &mut c.win_spotlight);
+        b("Snow", &mut c.snow);
         b("DownloadsStack", &mut c.downloads_stack);
         b("BatteryPercent", &mut c.battery_percent);
         b("SecondaryDocks", &mut c.secondary_docks);
         b("DesktopWidgets", &mut c.desktop_widgets);
         b("AppSwitcher", &mut c.app_switcher);
         b("ReduceMotion", &mut c.reduce_motion);
+        if let Some(s) = v.remove("Seasonal").and_then(|x| x.as_str().map(String::from)) {
+            if ["auto", "on", "off"].contains(&s.as_str()) {
+                c.seasonal = s;
+            }
+        }
         let mut f = |k: &str, d: &mut f64, lo: f64, hi: f64| {
             if let Some(x) = v.remove(k).and_then(|x| x.as_f64()) {
                 *d = x.clamp(lo, hi);
@@ -298,6 +324,8 @@ impl Config {
             "ShowRecents": self.show_recents,
             "WindowFan": self.window_fan,
             "WinKeySpotlight": self.win_spotlight,
+            "Seasonal": self.seasonal,
+            "Snow": self.snow,
             "DownloadsStack": self.downloads_stack,
             "BatteryPercent": self.battery_percent,
             "SecondaryDocks": self.secondary_docks,

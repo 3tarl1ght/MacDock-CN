@@ -197,6 +197,14 @@ fn id(s: &str) -> Option<&'static str> {
         "Wrong password." => "Kata sandi salah.",
         "Not connected · using Ethernet" => "Tidak terhubung · memakai Ethernet",
         "Open config.json" => "Buka config.json",
+        // Christmas
+        "Christmas theme" => "Tema Natal",
+        "December" => "Desember",
+        "On" => "Nyala",
+        "Snow in the menu bar" => "Salju di menu bar",
+        "days until Christmas" => "hari lagi menuju Natal",
+        "1 day until Christmas" => "Besok Natal",
+        "Merry Christmas!" => "Selamat Natal!",
         _ => return None,
     })
 }

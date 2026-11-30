@@ -6,6 +6,14 @@ Each release on GitHub uses its section from this file as its notes.
 
 ## [Unreleased]
 
+### Added
+- A Christmas theme, on through December by default (Settings › General › Christmas theme: December, On or Off):
+  - snow drifts through the menu bar and fades out just under it. It is click-through, pauses while a
+    fullscreen app is in front, stays off with Reduce motion, and can be turned off on its own ("Snow in the menu
+    bar"). It costs about 2 ms of CPU a second (0.2% of one core);
+  - the dock's running dots turn into red, green and gold fairy lights;
+  - the calendar panel counts down the days to Christmas and marks 25 December.
+
 ## [0.5.4] - 2026-11-30
 
 ### Fixed

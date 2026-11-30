@@ -2072,6 +2072,7 @@ impl Dock {
             v
         };
         let mut badges_to_draw = Vec::new();
+        let festive = self.cfg.festive();
         for &idx in &order {
             let it = &self.items[idx];
             if it.size < 0.5 {
@@ -2108,7 +2109,11 @@ impl Dock {
                 if let Some(c) = PathBuilder::from_circle((ix + it.size / 2.0) as f32, (plate_bottom - 3.5) as f32, 2.2) {
                     let mut paint = Paint::default();
                     paint.anti_alias = true;
-                    if it.dot_dark {
+                    if festive {
+                        // Christmas: fairy lights in red, green and gold along the dock (BGRA)
+                        let (b, g, r) = [(0x3A, 0x3A, 0xE8), (0x58, 0xB8, 0x2E), (0x40, 0xC4, 0xF5)][idx % 3];
+                        paint.set_color(Color::from_rgba8(b, g, r, (0xF0 as f64 * a) as u8));
+                    } else if it.dot_dark {
                         paint.set_color(Color::from_rgba8(0x22, 0x1C, 0x1C, (0xC0 as f64 * a) as u8));
                     } else {
                         paint.set_color(Color::from_rgba8(0xF2, 0xF2, 0xF2, (0xE0 as f64 * a) as u8));

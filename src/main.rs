@@ -32,6 +32,7 @@ mod menu;
 mod menubar;
 mod power;
 mod shell;
+mod snow;
 mod switcher;
 mod sysctl;
 mod taskbar;
@@ -194,6 +195,7 @@ impl App {
                 g.pause(on); // game mode: nothing of ours in the input path
             }
             ai_usage::set_paused(on);
+            snow::pause(on);
             if let Some(b) = self.bar.as_mut() {
                 b.set_hidden(on);
             }
@@ -370,6 +372,7 @@ impl App {
         if old.secondary_docks != self.dock.cfg.secondary_docks { self.reconcile_displays(); }
         self.sync_config(self.dock.hwnd, done);
         self.apply_genie_timing();
+        snow::set(self.dock.cfg.snowing());
         true
     }
 
@@ -449,6 +452,8 @@ impl App {
                     }
                     // Explorer's ABN_FULLSCREENAPP is unreliable with its taskbar hidden: ask on every refresh
                     self.update_fullscreen();
+                    // the Christmas theme turns itself on and off with December
+                    snow::set(self.dock.config().snowing());
                 }
                 let action = if primary { self.dock.handle(de) } else {
                     let Some(d) = self.secondary.iter_mut().find(|d| d.hwnd == source) else { return true };
@@ -783,6 +788,7 @@ Copy macdock.exe to a normal folder (for example %LOCALAPPDATA%\\Programs\\MacDo
         fan::start();
     }
     winkey::set(app.dock.config().win_spotlight);
+    snow::set(app.dock.config().snowing());
     update::cleanup();
     update::start();
     if std::env::args().any(|a| a == "--settings") {
