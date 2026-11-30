@@ -6,6 +6,8 @@ Each release on GitHub uses its section from this file as its notes.
 
 ## [Unreleased]
 
+## [0.5.4] - 2026-11-30
+
 ### Fixed
 - Opening the menu bar's tray icons made Lively Wallpaper quit with "Windows Explorer restarted twice in the last
   30 seconds" ([#11](https://github.com/GodrezJr2/MacDock/issues/11)). Lively reads the signal that asks apps to
@@ -246,7 +248,8 @@ First public release: a macOS-style dock (magnification, genie minimize and rest
 attention bounce, recent apps and a Downloads stack) and menu bar (battery, Wi-Fi, Control Center, tray icons and
 AI usage flyouts) for Windows 11, written in Rust.
 
-[Unreleased]: https://github.com/GodrezJr2/MacDock/compare/v0.5.3...HEAD
+[Unreleased]: https://github.com/GodrezJr2/MacDock/compare/v0.5.4...HEAD
+[0.5.4]: https://github.com/GodrezJr2/MacDock/compare/v0.5.3...v0.5.4
 [0.5.3]: https://github.com/GodrezJr2/MacDock/compare/v0.5.2...v0.5.3
 [0.5.2]: https://github.com/GodrezJr2/MacDock/compare/v0.5.1...v0.5.2
 [0.5.1]: https://github.com/GodrezJr2/MacDock/compare/v0.5.0...v0.5.1
