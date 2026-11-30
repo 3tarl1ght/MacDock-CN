@@ -6,6 +6,17 @@ Each release on GitHub uses its section from this file as its notes.
 
 ## [Unreleased]
 
+### Fixed
+- Opening the menu bar's tray icons made Lively Wallpaper quit with "Windows Explorer restarted twice in the last
+  30 seconds" ([#11](https://github.com/GodrezJr2/MacDock/issues/11)). Lively reads the signal that asks apps to
+  hand over their tray icons as an Explorer restart. MacDock no longer sends it to Lively, so Lively's own icon
+  stays with Windows and does not show in the panel.
+
+### Changed
+- The network icon shows when there is no internet. A Wi-Fi or Ethernet connection without internet (a network
+  with no internet access, or a sign-in page you haven't filled in yet) gets a "!" next to its icon. With nothing
+  connected, the Wi-Fi icon is crossed out instead of only dimmed.
+
 ## [0.5.3] - 2026-11-27
 
 ### Fixed
