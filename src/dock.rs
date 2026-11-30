@@ -42,6 +42,8 @@ const TIMER_BACKDROP_RECHECK: usize = 6;
 const TIMER_WALLPAPER: usize = 7;
 /// after a wallpaper change: look again while the new one fades in
 const TIMER_WALLPAPER_SETTLE: usize = 8;
+/// Christmas: a step of the brushed-off snow growing back
+const TIMER_SNOW: usize = 9;
 /// changes behind the plate (video, a window dragged) repaint at most this often; hover and magnify stay at full rate
 const BACKDROP_FPS: f64 = 30.0;
 const ABN_POSCHANGED: usize = 1;
@@ -140,6 +142,7 @@ unsafe extern "system" fn wndproc(h: HWND, msg: u32, w: WPARAM, l: LPARAM) -> LR
             TIMER_TOASTS => ev(h, DockEv::Toasts),
             TIMER_WALLPAPER => ev(h, DockEv::WallpaperCheck),
             TIMER_WALLPAPER_SETTLE => ev(h, DockEv::WallpaperSettle),
+            TIMER_SNOW => ev(h, DockEv::Wake),
             TIMER_BACKDROP_RECHECK => {
                 let _ = KillTimer(h, TIMER_BACKDROP_RECHECK);
                 ev(h, DockEv::BackdropRecheck);
@@ -435,6 +438,8 @@ pub struct Dock {
     toast_job: Option<Arc<Mutex<Option<Vec<(String, i64)>>>>>,
     /// the item the pointer rests on, since when, and whether its window fan was opened this time
     fan_hover: Option<(String, Instant, bool)>,
+    /// Christmas: the snow lying on the plate, brushed off by the pointer
+    snow: crate::dock_snow::Pile,
 }
 
 impl Dock {
@@ -470,7 +475,7 @@ impl Dock {
             hide: 0.0, peek_until: now, last_near: now,
             pressed: None, press_pt: (0.0, 0.0), dragging: false, drag_out: false, drag_x: 0.0,
             last_app: unsafe { GetForegroundWindow() },
-            seen: None, toasts: Vec::new(), toast_job: None, look_pending: false, fan_hover: None,
+            seen: None, toasts: Vec::new(), toast_job: None, look_pending: false, fan_hover: None, snow: crate::dock_snow::Pile::new(),
         }
     }
 
@@ -1767,6 +1772,31 @@ impl Dock {
         }
 
         self.fan_tick(plate_bottom);
+        if self.cfg.festive() && self.cfg.snow {
+            let p = crate::dock_snow::Plate { left: self.plate_left as f32, top: plate_top as f32, width: self.plate_w as f32, radius: RADIUS as f32 };
+            let near = mx >= self.plate_left - 24.0 && mx <= self.plate_left + self.plate_w + 24.0 && my >= plate_top - 40.0 && my <= self.win_h + 2.0;
+            if near && self.hide < 0.5 && !self.dragging && self.pressed.is_none() {
+                self.snow.brush(mx as f32, my as f32, p);
+            } else {
+                self.snow.pointer_left();
+            }
+            self.snow.step(dt as f32, self.win_h as f32, now);
+            if self.snow.falling() {
+                settled = false;
+            }
+        }
+        // growing back runs on a slow timer, so the dock can sleep in between
+        let grow = self.cfg.festive() && self.cfg.snow && self.snow.growing();
+        if grow != self.snow.timer {
+            self.snow.timer = grow;
+            unsafe {
+                if grow {
+                    SetTimer(self.hwnd, TIMER_SNOW, crate::dock_snow::GROW_MS, None);
+                } else {
+                    let _ = KillTimer(self.hwnd, TIMER_SNOW);
+                }
+            }
+        }
         let want = if self.hovered.is_some() && !self.menu_up && !crate::fan::is_open() { 1.0 } else { 0.0 };
         self.label_alpha = approach(self.label_alpha, want, 1.0 - (-dt * 22.0).exp());
         if self.label_alpha != want {
@@ -1848,6 +1878,7 @@ impl Dock {
                 it.badge_text.as_ref().map_or(0, |t| t.1.data().as_ptr() as u64),
             ]);
         }
+        k.push(self.snow.gen);
         k.push(self.backdrop_gen); // last: a frame differing only here redraws just the glass
         k
     }
@@ -2051,6 +2082,10 @@ impl Dock {
                 paint.shader = g;
                 pm.stroke_path(&rim, &paint, &hair, base, None);
             }
+            if self.cfg.festive() && self.cfg.snow {
+                // Christmas: snow lying along the top of the dock (the pointer brushes it off)
+                self.snow.draw(&mut pm, base, crate::dock_snow::Plate { left: pl, top: pt, width: pwid, radius: RADIUS as f32 }, self.light_glass);
+            }
         }
         for &sx in &self.seps {
             if let Some(r) = Rect::from_xywh(sx as f32, pt + 11.0, 1.0, phgt - 22.0) {
@@ -2180,6 +2215,9 @@ impl Dock {
             }
         }
 
+        if self.cfg.festive() && self.cfg.snow {
+            self.snow.draw_flakes(&mut pm, base, self.win_h as f32, self.light_glass);
+        }
         }
         if let Some(o) = &over {
             gfx::over_sparse(pm.data_mut(), o.data());
@@ -2347,6 +2385,8 @@ fn dot_dark_on(px: &[u8], w: i32, h: i32, cx: i32, cy: i32, r: i32, was_dark: bo
     let l = (n > 0).then(|| sum / n as f64)?;
     Some(if was_dark { l > 0.45 } else { l > 0.53 })
 }
+
+
 
 #[cfg(test)]
 mod dot_tests {

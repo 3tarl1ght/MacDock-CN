@@ -9,6 +9,7 @@ mod badges;
 mod config;
 mod display;
 mod dock;
+mod dock_snow;
 mod dropfiles;
 mod fan;
 mod ai_usage;
@@ -39,7 +40,10 @@ mod taskbar;
 mod tile;
 mod tray;
 mod update;
+mod widget_cfg;
+mod widget_data;
 mod widgets;
+mod fly_widgets;
 mod winkey;
 
 use std::cell::RefCell;
@@ -113,6 +117,8 @@ struct App {
     fly: Option<flyout::Flyout>,
     /// the Settings window, which lives beside the drop-down flyouts
     win: Option<flyout::Flyout>,
+    /// the window in win is Edit Widgets, not Settings
+    win_widgets: bool,
     fullscreen: bool,
     explorer_pid: Option<u32>,
     /// menu bar, widgets, Alt+Tab, Claude login as this process started them (changing them needs a restart)
@@ -196,6 +202,7 @@ impl App {
             }
             ai_usage::set_paused(on);
             snow::pause(on);
+            widgets::pause(on);
             if let Some(b) = self.bar.as_mut() {
                 b.set_hidden(on);
             }
@@ -241,9 +248,13 @@ impl App {
     /// The Settings panel, centred near the top of the screen. It stays up until closed with Esc or a click
     /// outside, so the dock can be watched while sliders move.
     fn open_settings(&mut self) {
-        if let Some(w) = self.win.as_mut() {
+        if let Some(w) = self.win.as_mut().filter(|_| !self.win_widgets) {
             return w.raise();
         }
+        if let Some(mut w) = self.win.take() {
+            w.close();
+        }
+        self.win_widgets = false;
         self.close_flyout();
         let mut s = fly_settings::Settings::new(self.dock.config());
         s.set_started(self.started);
@@ -252,6 +263,24 @@ impl App {
             None => ((80.0 * self.dock.dpi) as i32, self.dock.dpi),
         };
         self.win = Some(flyout::Flyout::open(menubar::Extra::Settings, Box::new(s), 0, top, dpi));
+    }
+
+    /// Edit Widgets, in the window slot Settings uses (one of the two at a time).
+    fn open_widget_editor(&mut self, sel: usize) {
+        if let Some(w) = self.win.as_mut().filter(|_| self.win_widgets) {
+            return w.raise();
+        }
+        if let Some(mut w) = self.win.take() {
+            w.close();
+        }
+        self.close_flyout();
+        let (top, dpi) = match self.bar.as_ref() {
+            Some(b) => (b.bottom_px() + (40.0 * b.dpi()) as i32, b.dpi()),
+            None => ((80.0 * self.dock.dpi) as i32, self.dock.dpi),
+        };
+        let content = Box::new(fly_widgets::EditWidgets::new(sel));
+        self.win = Some(flyout::Flyout::open(menubar::Extra::Settings, content, 0, top, dpi));
+        self.win_widgets = true;
     }
 
     /// Spotlight from Alt+Space or the menu bar's magnifier (works without the menu bar too).
@@ -297,6 +326,10 @@ impl App {
         match ch {
             Change::Open => {
                 self.open_settings();
+                return true;
+            }
+            Change::EditWidgets(sel) => {
+                self.open_widget_editor(sel);
                 return true;
             }
             Change::Restart => {
@@ -574,7 +607,7 @@ mod monitor_tests {
         cfg.hide_taskbar = false;
         cfg.badges = false;
         let mut app = App { dock: Dock::new(hwnd, cfg, display::Display::primary()), secondary: Vec::new(),
-            genie: None, bar: None, fly: None, win: None, fullscreen: false, explorer_pid: None, started: [false; 4] };
+            genie: None, bar: None, fly: None, win: None, win_widgets: false, fullscreen: false, explorer_pid: None, started: [false; 4] };
         app.reconcile_displays();
         assert_eq!(app.secondary.len(), displays.len());
         let first = app.secondary[0].hwnd;
@@ -770,7 +803,7 @@ Copy macdock.exe to a normal folder (for example %LOCALAPPDATA%\\Programs\\MacDo
     let want_widgets = cfg.desktop_widgets;
     let want_switcher = cfg.app_switcher;
     let started = [cfg.menu_bar, want_widgets, want_switcher, cfg.claude_usage_oauth];
-    let mut app = App { dock: Dock::new(hwnd, cfg, display::Display::primary()), secondary: Vec::new(), genie, bar, fly: None, win: None, fullscreen: false, explorer_pid: taskbar::explorer_pid(), started };
+    let mut app = App { dock: Dock::new(hwnd, cfg, display::Display::primary()), secondary: Vec::new(), genie, bar, fly: None, win: None, win_widgets: false, fullscreen: false, explorer_pid: taskbar::explorer_pid(), started };
     app.apply_genie_timing();
     if app.dock.config().launchpad_style == "classic" {
         flyout::warm_backdrop(); // only the full-screen Launchpad draws over it (~8 MB at 1080p)

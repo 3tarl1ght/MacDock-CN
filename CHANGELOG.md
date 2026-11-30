@@ -12,7 +12,17 @@ Each release on GitHub uses its section from this file as its notes.
     fullscreen app is in front, stays off with Reduce motion, and can be turned off on its own ("Snow in the menu
     bar"). It costs about 2 ms of CPU a second (0.2% of one core);
   - the dock's running dots turn into red, green and gold fairy lights;
-  - the calendar panel counts down the days to Christmas and marks 25 December.
+  - the calendar panel counts down the days to Christmas and marks 25 December;
+  - snow lies along the top of the dock. The pointer ploughs it like a snowplough on a road: it clears the snow
+    under it and pushes it into a growing bank ahead, and snow pushed past either end of the dock tumbles off.
+    The cleared stretch slowly snows over again. On a light background the snow gets a soft outline and a cool
+    shade so it stays visible. It uses no CPU while you leave it alone.
+- Desktop widgets, rebuilt and much more customisable (Settings › Edit Widgets…):
+  - twelve kinds: analog clock, digital clock, date, calendar, battery, system, countdown, now playing, AI usage,
+    notes, daily tasks and weather, each small, wide or large;
+  - an Edit Widgets panel to add, remove, reorder and resize tiles, pick each tile's colour or tinted glass, and set
+    the number of columns, the scale and the corner of the screen they sit in;
+  - widgets pause while a fullscreen app is in front.
 
 ## [0.5.4] - 2026-11-30
 

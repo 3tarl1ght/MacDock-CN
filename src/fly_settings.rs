@@ -55,6 +55,8 @@ pub enum Change {
     Restart,
     OpenConfig,
     Open,
+    /// the Edit Widgets window, with this tile picked (usize::MAX: none)
+    EditWidgets(usize),
 }
 
 const LANGS: [&str; 3] = ["auto", "en", "id"];
@@ -184,6 +186,7 @@ const ID_RESTART: u32 = 100;
 const ID_CONFIG: u32 = 101;
 const ID_RESET: u32 = 102;
 const ID_RESET_ALL: u32 = 103;
+const ID_WIDGETS: u32 = 104;
 const ID_CLOSE: u32 = 110;
 const ID_MIN: u32 = 111;
 const ID_ZOOM: u32 = 112;
@@ -461,7 +464,7 @@ fn id_of(k: Key) -> u32 {
 const KNOB: f32 = 9.0;
 
 /// macOS settings slider: thin track, accent fill up to a white knob.
-fn slider(ui: &mut Ui, id: u32, x: f32, y: f32, w: f32, f: f32) {
+pub(crate) fn slider(ui: &mut Ui, id: u32, x: f32, y: f32, w: f32, f: f32) {
     // the spot spans the track exactly, so the press fraction is the value
     ui.hit(id, x, y - 6.0, w, 2.0 * KNOB + 12.0);
     let cy = y + KNOB;
@@ -473,7 +476,7 @@ fn slider(ui: &mut Ui, id: u32, x: f32, y: f32, w: f32, f: f32) {
     ui.circle(kx, cy, KNOB, white(255));
 }
 
-fn button(ui: &mut Ui, id: u32, x: f32, y: f32, w: f32, text: &str, primary: bool) {
+pub(crate) fn button(ui: &mut Ui, id: u32, x: f32, y: f32, w: f32, text: &str, primary: bool) {
     let hov = ui.hit(id, x, y, w, 30.0);
     let fill = match (primary, hov) {
         (true, false) => (ACCENT.0, ACCENT.1, ACCENT.2, 255),
@@ -487,7 +490,7 @@ fn button(ui: &mut Ui, id: u32, x: f32, y: f32, w: f32, text: &str, primary: boo
 }
 
 /// A button for a step that cannot be undone, asking to be clicked again.
-fn button_red(ui: &mut Ui, id: u32, x: f32, y: f32, w: f32, text: &str) {
+pub(crate) fn button_red(ui: &mut Ui, id: u32, x: f32, y: f32, w: f32, text: &str) {
     let hov = ui.hit(id, x, y, w, 30.0);
     ui.fill(x, y, w, 30.0, 8.0, if hov { (0xFF, 0x4D, 0x45, 255) } else { (0xE5, 0x3E, 0x36, 255) });
     let tw = ui.text_w(text, 13.0, 500);
@@ -495,7 +498,7 @@ fn button_red(ui: &mut Ui, id: u32, x: f32, y: f32, w: f32, text: &str) {
 }
 
 /// Close, minimize, zoom: macOS window buttons at the left of the title row, their marks shown on hover.
-fn traffic_lights(ui: &mut Ui, cy: f32) {
+pub(crate) fn traffic_lights(ui: &mut Ui, cy: f32) {
     const R: f32 = 6.0;
     const STEP: f32 = 20.0;
     let x0 = 2.0 + R;
@@ -576,6 +579,8 @@ impl Content for Settings {
         ry += 40.0;
         button(ui, ID_RESET, x, ry, bw, t("Reset Animations"), false);
         button(ui, ID_CONFIG, x + bw + 10.0, ry, bw, t("Open config.json"), false);
+        ry += 40.0;
+        button(ui, ID_WIDGETS, x, ry, col, t("Edit Widgets…"), false);
         ry += 30.0;
         ly.max(ry)
     }
@@ -609,6 +614,7 @@ impl Content for Settings {
             ID_ZOOM => return Cmd::Zoom,
             ID_RESTART => push(Ev::Settings(Change::Restart)),
             ID_CONFIG => push(Ev::Settings(Change::OpenConfig)),
+            ID_WIDGETS => push(Ev::Settings(Change::EditWidgets(usize::MAX))),
             ID_RESET => {
                 reset_animations(&mut self.cfg);
                 push(Ev::Settings(Change::ResetAnimations));
