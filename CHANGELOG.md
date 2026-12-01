@@ -6,6 +6,10 @@ Each release on GitHub uses its section from this file as its notes.
 
 ## [Unreleased]
 
+### Added
+- When MacDock stops responding for 2 seconds it writes what it was doing and where it was stuck to
+  `%APPDATA%\MacDock\hang.log`, so a freeze that Windows closes ("stopped interacting with Windows") can be traced.
+
 ## [0.6.0] - 2026-12-01
 
 ### Added

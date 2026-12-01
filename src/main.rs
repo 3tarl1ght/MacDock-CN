@@ -44,6 +44,7 @@ mod widget_cfg;
 mod widget_data;
 mod widgets;
 mod fly_widgets;
+mod hang;
 mod winkey;
 
 use std::cell::RefCell;
@@ -76,6 +77,21 @@ pub enum Ev {
 
 thread_local! {
     static EVENTS: RefCell<Vec<Ev>> = const { RefCell::new(Vec::new()) };
+}
+
+/// Which kind of event, for hang.log: 1 Dock .. 9 Spotlight.
+fn ev_kind(e: &Ev) -> u32 {
+    match e {
+        Ev::Dock(..) => 1,
+        Ev::Genie(_) => 2,
+        Ev::Bar(_) => 3,
+        Ev::Fly(..) => 4,
+        Ev::Foreground(_) => 5,
+        Ev::MinimizeStart(_) => 6,
+        Ev::MoveSizeEnd(_) => 7,
+        Ev::Settings(_) => 8,
+        Ev::Spotlight => 9,
+    }
 }
 
 pub fn push(e: Ev) {
@@ -824,6 +840,7 @@ Copy macdock.exe to a normal folder (for example %LOCALAPPDATA%\\Programs\\MacDo
     snow::set(app.dock.config().snowing());
     update::cleanup();
     update::start();
+    hang::watch(hwnd);
     if std::env::args().any(|a| a == "--settings") {
         app.open_settings();
     }
@@ -843,12 +860,14 @@ Copy macdock.exe to a normal folder (for example %LOCALAPPDATA%\\Programs\\MacDo
         'run: loop {
             if !app.awake() {
                 // asleep: block until something happens
+                hang::mark(hang::IDLE, 0, 0);
                 if !GetMessageW(&mut msg, HWND::default(), 0, 0).as_bool() {
                     break;
                 }
                 if msg.message == WM_HOTKEY {
                     push(Ev::Spotlight);
                 }
+                hang::mark(hang::DISPATCH, msg.message, msg.hwnd.0 as isize);
                 let _ = TranslateMessage(&msg);
                 DispatchMessageW(&msg);
             }
@@ -859,6 +878,7 @@ Copy macdock.exe to a normal folder (for example %LOCALAPPDATA%\\Programs\\MacDo
                 if msg.message == WM_HOTKEY {
                     push(Ev::Spotlight);
                 }
+                hang::mark(hang::DISPATCH, msg.message, msg.hwnd.0 as isize);
                 let _ = TranslateMessage(&msg);
                 DispatchMessageW(&msg);
             }
@@ -868,6 +888,7 @@ Copy macdock.exe to a normal folder (for example %LOCALAPPDATA%\\Programs\\MacDo
                     break;
                 }
                 for e in events {
+                    hang::mark(hang::EVENT, ev_kind(&e), 0);
                     if !app.handle(e) {
                         break 'run;
                     }
@@ -875,6 +896,7 @@ Copy macdock.exe to a normal folder (for example %LOCALAPPDATA%\\Programs\\MacDo
             }
             if app.awake() {
                 let t0 = std::time::Instant::now();
+                hang::mark(hang::FRAME, 0, 0);
                 if app.dock.awake {
                     app.dock.frame();
                 }
@@ -886,10 +908,12 @@ Copy macdock.exe to a normal folder (for example %LOCALAPPDATA%\\Programs\\MacDo
                     }
                 }
                 let t1 = std::time::Instant::now();
+                hang::mark(hang::GENIE, 0, 0);
                 if let Some(g) = app.genie.as_mut() {
                     g.frame();
                 }
                 let t2 = std::time::Instant::now();
+                hang::mark(hang::FLUSH, 0, 0);
                 let _ = DwmFlush(); // pace to the compositor, one frame per refresh
                 genie::loop_times((t1 - t0).as_secs_f64() * 1e3, t2.elapsed().as_secs_f64() * 1e3);
             }
