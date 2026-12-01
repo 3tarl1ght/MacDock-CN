@@ -6,6 +6,8 @@ Each release on GitHub uses its section from this file as its notes.
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-01
+
 ### Added
 - A Christmas theme, on through December by default (Settings › General › Christmas theme: December, On or Off):
   - snow drifts through the menu bar and fades out just under it. It is click-through, pauses while a
@@ -266,7 +268,8 @@ First public release: a macOS-style dock (magnification, genie minimize and rest
 attention bounce, recent apps and a Downloads stack) and menu bar (battery, Wi-Fi, Control Center, tray icons and
 AI usage flyouts) for Windows 11, written in Rust.
 
-[Unreleased]: https://github.com/GodrezJr2/MacDock/compare/v0.5.4...HEAD
+[Unreleased]: https://github.com/GodrezJr2/MacDock/compare/v0.6.0...HEAD
+[0.6.0]: https://github.com/GodrezJr2/MacDock/compare/v0.5.4...v0.6.0
 [0.5.4]: https://github.com/GodrezJr2/MacDock/compare/v0.5.3...v0.5.4
 [0.5.3]: https://github.com/GodrezJr2/MacDock/compare/v0.5.2...v0.5.3
 [0.5.2]: https://github.com/GodrezJr2/MacDock/compare/v0.5.1...v0.5.2
