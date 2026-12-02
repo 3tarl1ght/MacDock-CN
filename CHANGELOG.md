@@ -9,41 +9,43 @@ Each release on GitHub uses its section from this file as its notes.
 
 ## [Unreleased]
 
-### Changed
-- Fresh installs and Restore Defaults start with menu bar AI usage, recent apps and the macOS-style Alt+Tab
-  switcher off, following the rest of the stock macOS look.
-
-### Fixed
-- The Control Center stayed English under Chinese and Indonesian: Wi-Fi, Bluetooth, Dark Mode, Power Mode,
-  Display, Sound and their states (on/off, unavailable, turning on, the power mode names) now go through the
-  translation table, as does the tray flyout's title and its loading / empty messages.
-- Opening or closing the tray flyout made Wallpaper Engine rebuild its wallpaper, so the plain desktop flashed for
-  a moment each time. Like Lively, it is now left out of the flyout's TaskbarCreated broadcast; its tray icon
-  stays with Explorer (it was the renderer, `wallpaper32/64.exe`, that reacted).
-- A fresh install seeded the dock with pins for apps the machine does not have (Discord on a PC without it),
-  which showed up as blank slots. The first-run dock now keeps only the stock pins this machine can open, and an
-  icon that could not be read yet is retried on the next refresh instead of staying blank until a restart.
-- A dock icon whose artwork is white-only (the variant a packaged app ships for the dark taskbar, e.g. Codex's
-  `Square44x44Logo.targetsize-256_altform-unplated.png`) was drawn white on the near-white tile and lost all its
-  contrast. Such icons now get a dark plate; colourful and dark icons keep the pale tinted one.
+暂无。上游的新改动同步进来后先记在这里，发版时再挪到对应版本小节。
 
 ## [0.6.2-cn1] - 2026-12-02
 
 本仓库 `macdock-chinese` 的第一个自行发布版本，基于上游 0.6.1。
 
-### Added
-- 简体中文界面：菜单栏、苹果菜单、程序坞右键菜单、启动台与 Apps 窗口、设置面板、Wi-Fi 与电池弹层、日历、
-  桌面小组件全部中文化；Auto 模式在中文 Windows 上自动切换，未翻译的新字符串回落英文。
-- 中文日期与时间格式（`2026年12月2日 星期三`、`2026年12月`、`周三 12月2日 16:53`），星期表头为
-  `日 一 二 三 四 五 六`。
-- `tools/sync-upstream.ps1` 和 `.github/workflows/upstream-sync.yml`：从上游增量拉取代码并合并到本仓库。
+### 新增
+- 简体中文界面：菜单栏、苹果菜单、程序坞右键菜单、启动台与 Apps 窗口、设置面板、Wi-Fi 弹层、电池与无线设备
+  弹层、日历弹层、桌面小组件、圣诞主题全部中文化；Auto 模式在中文 Windows 上自动切换，未翻译的新字符串
+  回落英文，不会出现空白或乱码。
+- 中文日期与时间格式：`2026年12月2日 星期三`、`2026年12月`、`周三 12月2日 16:53`，星期表头为
+  `日 一 二 三 四 五 六`。界面字体仍是 Segoe UI Variable Text，中文由 GDI 字体链接回落到微软雅黑。
 
-### Changed
+### 修复
+- 中文和印尼语下控制中心仍显示英文：Wi-Fi、蓝牙、深色模式、电源模式、显示器、声音及其状态
+  （开 / 关 / 不可用 / 正在打开 / 电源模式名称）改走翻译表，托盘弹层的标题与加载、空列表提示同样处理。
+- 开关托盘弹层会让 Wallpaper Engine 重建壁纸，桌面闪一下。现在和 Lively 一样把它的渲染进程排除在弹层的
+  `TaskbarCreated` 广播之外，托盘图标仍留给 Explorer。
+- 全新安装会给本机没有的应用（例如没装 Discord 的电脑）也放图标，留下空白槽位。首次运行只保留本机能打开的
+  默认图标，暂时读不出图标的项目下次刷新重试，而不是空白到重启。
+- 纯白图标（打包应用给深色任务栏准备的那套，例如 Codex 的
+  `Square44x44Logo.targetsize-256_altform-unplated.png`）画在近白色方块上没有对比度。这类图标改用深色底板，
+  彩色和深色图标仍用浅色底。
+
+### 变更
+- 全新安装与「恢复默认」时，菜单栏 AI 用量、最近使用应用、macOS 风格 Alt+Tab 默认关闭，贴合原生 macOS 观感。
 - 更新检查与自动更新改指向本仓库的 Release，不再查询、也不再下载上游的 `macdock.exe`；需要时可用
   `MACDOCK_UPDATE_REPO=owner/name` 在编译期覆盖。
 - 版本号改为 `<上游版本>-cn<N>`，避免与上游 tag 冲突。
 - 仓库元数据改指向 `3tarl1ght/macdock-chinese`：`Cargo.toml` 的 `repository`、README 链接、Release 标题。
 - `LICENSE` 增加本项目版权行，原始版权声明与 MIT 全文原样保留。
+
+### 基础设施
+- `tools/sync-upstream.ps1` 和 `.github/workflows/upstream-sync.yml`：从上游增量拉取代码并合并到本仓库，
+  每周一自动开 PR。
+- `README.md` 全文中文化，英文原文保留在 `README.upstream.md` 供上游同步时对照。
+- Release 由本仓库 GitHub Actions 编译 `macdock.exe` 并生成 `macdock.exe.sha256`，说明取自本文件对应小节。
 
 ## [0.6.1] - 2026-12-02
 
