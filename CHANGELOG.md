@@ -4,6 +4,9 @@ All notable changes to MacDock are listed here, newest first. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and versions follow [Semantic Versioning](https://semver.org/).
 Each release on GitHub uses its section from this file as its notes.
 
+本仓库是 [GodrezJr2/MacDock](https://github.com/GodrezJr2/MacDock) 的简体中文分支。`0.6.2-cn1` 之前的条目沿用上游
+记录，链接指向上游仓库；之后的条目由本仓库维护。
+
 ## [Unreleased]
 
 ### Changed
@@ -23,6 +26,24 @@ Each release on GitHub uses its section from this file as its notes.
 - A dock icon whose artwork is white-only (the variant a packaged app ships for the dark taskbar, e.g. Codex's
   `Square44x44Logo.targetsize-256_altform-unplated.png`) was drawn white on the near-white tile and lost all its
   contrast. Such icons now get a dark plate; colourful and dark icons keep the pale tinted one.
+
+## [0.6.2-cn1] - 2026-12-02
+
+本仓库 `macdock-chinese` 的第一个自行发布版本，基于上游 0.6.1。
+
+### Added
+- 简体中文界面：菜单栏、苹果菜单、程序坞右键菜单、启动台与 Apps 窗口、设置面板、Wi-Fi 与电池弹层、日历、
+  桌面小组件全部中文化；Auto 模式在中文 Windows 上自动切换，未翻译的新字符串回落英文。
+- 中文日期与时间格式（`2026年12月2日 星期三`、`2026年12月`、`周三 12月2日 16:53`），星期表头为
+  `日 一 二 三 四 五 六`。
+- `tools/sync-upstream.ps1` 和 `.github/workflows/upstream-sync.yml`：从上游增量拉取代码并合并到本仓库。
+
+### Changed
+- 更新检查与自动更新改指向本仓库的 Release，不再查询、也不再下载上游的 `macdock.exe`；需要时可用
+  `MACDOCK_UPDATE_REPO=owner/name` 在编译期覆盖。
+- 版本号改为 `<上游版本>-cn<N>`，避免与上游 tag 冲突。
+- 仓库元数据改指向 `3tarl1ght/macdock-chinese`：`Cargo.toml` 的 `repository`、README 链接、Release 标题。
+- `LICENSE` 增加本项目版权行，原始版权声明与 MIT 全文原样保留。
 
 ## [0.6.1] - 2026-12-02
 
@@ -317,7 +338,8 @@ First public release: a macOS-style dock (magnification, genie minimize and rest
 attention bounce, recent apps and a Downloads stack) and menu bar (battery, Wi-Fi, Control Center, tray icons and
 AI usage flyouts) for Windows 11, written in Rust.
 
-[Unreleased]: https://github.com/GodrezJr2/MacDock/compare/v0.6.1...HEAD
+[Unreleased]: https://github.com/3tarl1ght/macdock-chinese/commits/master
+[0.6.2-cn1]: https://github.com/3tarl1ght/macdock-chinese/releases/tag/v0.6.2-cn1
 [0.6.1]: https://github.com/GodrezJr2/MacDock/compare/v0.6.0...v0.6.1
 [0.6.0]: https://github.com/GodrezJr2/MacDock/compare/v0.5.4...v0.6.0
 [0.5.4]: https://github.com/GodrezJr2/MacDock/compare/v0.5.3...v0.5.4

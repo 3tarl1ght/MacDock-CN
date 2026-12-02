@@ -1,3 +1,9 @@
+> **简体中文分支 · macdock-chinese**　本仓库是 [MacDock](https://github.com/GodrezJr2/MacDock) 的中文本地化
+> fork，由 [3tarl1ght](https://github.com/3tarl1ght) 维护，**非官方版本**，与原作者及 Apple 均无隶属关系。
+> 中文文档见 [README.zh-CN.md](README.zh-CN.md)；安装包由本仓库自行编译发布
+> （[Releases](https://github.com/3tarl1ght/macdock-chinese/releases)）。原始代码为 MIT 协议，保留原作者版权声明；
+> 本项目仅供学习交流，请勿用于商业用途。
+
 <div align="center">
 
 # MacDock
