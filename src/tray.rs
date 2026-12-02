@@ -51,8 +51,10 @@ fn taskbar_created() -> u32 {
 
 /// Apps that read TaskbarCreated as "Explorer restarted" and act on it. Lively Wallpaper counts them and quits
 /// with "Windows Explorer restarted twice in the last 30 seconds" once the flyout has opened and closed
-/// (issue #11). They never hear our TaskbarCreated, so their icons stay with Explorer.
-const DONT_TELL: &[&str] = &["lively.exe", "livelywpf.exe"];
+/// (issue #11). Wallpaper Engine rebuilds its wallpaper window on the same message, which flashes the plain
+/// desktop wallpaper for a moment every time the flyout opens or closes. They never hear our TaskbarCreated, so
+/// their icons stay with Explorer.
+const DONT_TELL: &[&str] = &["lively.exe", "livelywpf.exe", "wallpaper32.exe", "wallpaper64.exe"];
 
 fn told(exe: Option<&str>) -> bool {
     let Some(exe) = exe else { return true };
@@ -368,6 +370,8 @@ mod tests {
     fn lively_is_not_told() {
         assert!(!super::told(Some(r"C:\Program Files\Lively Wallpaper\Lively.exe")));
         assert!(!super::told(Some("livelywpf.exe")));
+        assert!(!super::told(Some(r"C:\Program Files (x86)\Steam\steamapps\common\wallpaper_engine\wallpaper64.exe")));
+        assert!(!super::told(Some("WALLPAPER32.EXE")));
         assert!(super::told(Some(r"C:\Program Files\Steam\steam.exe")));
         assert!(super::told(None));
     }

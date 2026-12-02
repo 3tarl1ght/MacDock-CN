@@ -11,6 +11,7 @@ use windows::Storage::Streams::DataReader;
 
 use crate::fly_wifi::{self, spawn};
 use crate::flyout::{white, Cmd, Content, Ui, ACCENT4};
+use crate::i18n::t;
 use crate::menubar::net;
 use crate::sysctl;
 
@@ -84,8 +85,16 @@ fn wifi_sub(on: bool) -> String {
     }
     match net::current() {
         Some((ssid, _)) => ssid,
-        None if net::wired() => "Not connected · Ethernet".into(),
+        None if net::wired() => "Not connected · using Ethernet".into(),
         None => "Not connected".into(),
+    }
+}
+
+/// The Wi-Fi line is mostly an SSID, which must be shown as is; only the states we wrote are translated.
+fn wifi_state(s: &str) -> String {
+    match s {
+        "Off" | "Turning on…" | "Not connected" | "Not connected · using Ethernet" => t(s).to_string(),
+        _ => s.to_string(),
     }
 }
 
@@ -325,34 +334,34 @@ impl Content for ControlCenter {
         // connectivity tile (two rows) and two square tiles beside it
         let right_h = 2.0 * (10.0 + row_h + 10.0) + 8.0;
         tile(ui, 0.0, 0.0, col, right_h);
-        let wifi_sub = st.wifi_sub.clone();
-        toggle(ui, 10.0, 10.0, col - 20.0, '\u{E701}', "Wi-Fi", &wifi_sub, st.wifi_on, ID_WIFI_DOT, ID_WIFI_TEXT);
+        let wifi_sub = wifi_state(&st.wifi_sub);
+        toggle(ui, 10.0, 10.0, col - 20.0, '\u{E701}', t("Wi-Fi"), &wifi_sub, st.wifi_on, ID_WIFI_DOT, ID_WIFI_TEXT);
         let bt_sub = match st.bt {
-            None if st.bt_looked => "Unavailable",
+            None if st.bt_looked => t("Unavailable"),
             None => "",
-            Some(true) => "On",
-            Some(false) => "Off",
+            Some(true) => t("On"),
+            Some(false) => t("Off"),
         };
-        toggle(ui, 10.0, 10.0 + row_h + 10.0, col - 20.0, '\u{E702}', "Bluetooth", bt_sub, st.bt == Some(true), ID_BT_DOT, ID_BT_TEXT);
+        toggle(ui, 10.0, 10.0 + row_h + 10.0, col - 20.0, '\u{E702}', t("Bluetooth"), bt_sub, st.bt == Some(true), ID_BT_DOT, ID_BT_TEXT);
 
         let rx = col + 8.0;
         let th = 10.0 + row_h + 10.0;
         tile(ui, rx, 0.0, col, th);
-        toggle(ui, rx + 10.0, 10.0, col - 20.0, '\u{E708}', "Dark Mode", if self.dark { "On" } else { "Off" }, self.dark, ID_DARK, ID_DARK);
+        toggle(ui, rx + 10.0, 10.0, col - 20.0, '\u{E708}', t("Dark Mode"), if self.dark { t("On") } else { t("Off") }, self.dark, ID_DARK, ID_DARK);
         tile(ui, rx, th + 8.0, col, th);
-        let mode = sysctl::POWER_MODES[self.power].0;
+        let mode = t(sysctl::POWER_MODES[self.power].0);
         let saver = st.saver.unwrap_or(self.saver);
-        let power_sub = if saver { format!("{mode} · Saver") } else { mode.to_string() };
+        let power_sub = if saver { format!("{mode} · {}", t("Saver")) } else { mode.to_string() };
         let pg = match self.power {
             0 => '\u{EC0A}',
             _ => '\u{E945}',
         };
-        toggle(ui, rx + 10.0, th + 8.0 + 10.0, col - 20.0, pg, "Power Mode", &power_sub, self.power != 1 || saver, ID_POWER_DOT, ID_POWER_TEXT);
+        toggle(ui, rx + 10.0, th + 8.0 + 10.0, col - 20.0, pg, t("Power Mode"), &power_sub, self.power != 1 || saver, ID_POWER_DOT, ID_POWER_TEXT);
         let mut y = right_h + 8.0;
 
         // display and sound
         let title_h = ui.line_h(12.5, 600);
-        for (id, title, v) in [(ID_BRIGHT, "Display", st.brightness), (ID_VOL, "Sound", st.volume)] {
+        for (id, title, v) in [(ID_BRIGHT, t("Display"), st.brightness), (ID_VOL, t("Sound"), st.volume)] {
             if id == ID_BRIGHT && v.is_none() && st.bt_looked {
                 continue; // no adjustable panel (desktop monitor)
             }
@@ -443,4 +452,34 @@ fn slider(ui: &mut Ui, id: u32, x: f32, y: f32, w: f32, v: f32, g: char) {
     let fw = h + (w - h) * v.clamp(0.0, 1.0);
     ui.fill(x, y, fw, h, 13.0, white(0xFF));
     ui.glyph(x + 8.0 + 6.0, y + h / 2.0, g, 12.0, (0x55, 0x55, 0x5A, 0xFF));
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The panel in Chinese and English: target/cc_zh.png, target/cc_en.png
+    /// (cargo test cc_snapshot -- --ignored).
+    #[test]
+    #[ignore]
+    fn cc_snapshot() {
+        for (lang, file) in [("zh", "cc_zh"), ("en", "cc_en")] {
+            crate::i18n::set(lang);
+            let mut f = ControlCenter::new();
+            {
+                let mut s = f.st.lock().unwrap();
+                s.wifi_on = true;
+                s.wifi_sub = "Home 5G".into();
+                s.bt = Some(true);
+                s.bt_looked = true;
+                s.brightness = Some(0.7);
+                s.volume = Some(0.45);
+                s.media = None;
+            }
+            let (w, h, px) = crate::flyout::snapshot(&mut f, 1.25);
+            let path = format!(r"{}\target\{file}.png", env!("CARGO_MANIFEST_DIR"));
+            assert!(crate::gfx::save_png(&path, w, h, &px));
+        }
+        crate::i18n::set("en");
+    }
 }

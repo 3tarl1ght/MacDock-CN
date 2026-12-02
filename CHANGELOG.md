@@ -11,6 +11,12 @@ Each release on GitHub uses its section from this file as its notes.
   switcher off, following the rest of the stock macOS look.
 
 ### Fixed
+- The Control Center stayed English under Chinese and Indonesian: Wi-Fi, Bluetooth, Dark Mode, Power Mode,
+  Display, Sound and their states (on/off, unavailable, turning on, the power mode names) now go through the
+  translation table, as does the tray flyout's title and its loading / empty messages.
+- Opening or closing the tray flyout made Wallpaper Engine rebuild its wallpaper, so the plain desktop flashed for
+  a moment each time. Like Lively, it is now left out of the flyout's TaskbarCreated broadcast; its tray icon
+  stays with Explorer (it was the renderer, `wallpaper32/64.exe`, that reacted).
 - A fresh install seeded the dock with pins for apps the machine does not have (Discord on a PC without it),
   which showed up as blank slots. The first-run dock now keeps only the stock pins this machine can open, and an
   icon that could not be read yet is retried on the next refresh instead of staying blank until a restart.
