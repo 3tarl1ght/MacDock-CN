@@ -6,6 +6,8 @@ Each release on GitHub uses its section from this file as its notes.
 
 ## [Unreleased]
 
+## [0.6.1] - 2026-12-02
+
 ### Added
 - A Batteries widget in the dock, before Downloads: a wide Liquid Glass chip with, per wireless device (up to
   four), the device's glyph in a battery ring and its percentage, no names. The ring is green, orange at 20% or
@@ -21,6 +23,19 @@ Each release on GitHub uses its section from this file as its notes.
   menu or Settings › Dock › Wireless device batteries turn it off.
 - When MacDock stops responding for 2 seconds it writes what it was doing and where it was stuck to
   `%APPDATA%\MacDock\hang.log`, so a freeze that Windows closes ("stopped interacting with Windows") can be traced.
+- A fifth widget style, Vivid (Edit Widgets › Glass): every tile becomes a card in its own accent colour, with a
+  soft gloss and a lit rim; the weather tile takes the colour of the sky (blue when clear, grey-blue in rain, deep
+  blue at night, violet in a storm).
+
+### Changed
+- The weather widget's art has volume now: a glowing sun, a moon, clouds lit from above with a soft shadow, and
+  rain drops. It names the rain more exactly (light drizzle, drizzle, light / heavy rain, showers) and says when
+  rain is likely in the next 12 hours ("Rain likely at 17:00", from the hourly forecast at 50% or more), so a
+  drizzle icon on a hot day explains itself.
+
+### Fixed
+- A widget removed from its right-click menu while Edit Widgets was open came back the next time a widget was
+  added in the editor: the editor now picks up layout changes made on the desktop.
 
 ## [0.6.0] - 2026-12-01
 
@@ -284,7 +299,8 @@ First public release: a macOS-style dock (magnification, genie minimize and rest
 attention bounce, recent apps and a Downloads stack) and menu bar (battery, Wi-Fi, Control Center, tray icons and
 AI usage flyouts) for Windows 11, written in Rust.
 
-[Unreleased]: https://github.com/GodrezJr2/MacDock/compare/v0.6.0...HEAD
+[Unreleased]: https://github.com/GodrezJr2/MacDock/compare/v0.6.1...HEAD
+[0.6.1]: https://github.com/GodrezJr2/MacDock/compare/v0.6.0...v0.6.1
 [0.6.0]: https://github.com/GodrezJr2/MacDock/compare/v0.5.4...v0.6.0
 [0.5.4]: https://github.com/GodrezJr2/MacDock/compare/v0.5.3...v0.5.4
 [0.5.3]: https://github.com/GodrezJr2/MacDock/compare/v0.5.2...v0.5.3
