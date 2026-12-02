@@ -13,7 +13,7 @@ use std::cell::RefCell;
 use std::f32::consts::PI;
 use std::sync::Arc;
 
-use tiny_skia::{BlendMode, Color, FillRule, FilterQuality, LineCap, Paint, PathBuilder, Pattern, Pixmap, PixmapPaint, SpreadMode, Stroke, Transform};
+use tiny_skia::{BlendMode, Color, FillRule, FilterQuality, GradientStop, LineCap, LinearGradient, Paint, PathBuilder, Pattern, Pixmap, PixmapPaint, Point, RadialGradient, SpreadMode, Stroke, Transform};
 use windows::core::w;
 use windows::Win32::Foundation::{FILETIME, HWND, LPARAM, LRESULT, POINT, RECT, SYSTEMTIME, WPARAM};
 use windows::Win32::Storage::FileSystem::GetDiskFreeSpaceExW;
@@ -1084,20 +1084,119 @@ impl Widgets {
     }
 
     /// A small weather picture centred at (cx, cy), about sz px across.
-    fn weather_icon(pm: &mut Pixmap, pic: u8, day: bool, cx: f32, cy: f32, sz: f32) {
+    // ------------------------------------------------------------------ the design kit
+    // Shared by the remade widgets: a scene card (its own colour instead of glass, for widgets that are a
+    // picture of something, like the sky), gloss, soft light, and art with volume rather than flat shapes.
+
+    /// A vertical-ish gradient paint from c0 (top-left) to c1 (bottom-right) over a rect.
+    fn grad(r: (f32, f32, f32, f32), c0: Rgb, c1: Rgb) -> Option<Paint<'static>> {
+        let mut p = Paint { anti_alias: true, ..Default::default() };
+        p.shader = LinearGradient::new(
+            Point::from_xy(r.0, r.1),
+            Point::from_xy(r.0 + r.2 * 0.35, r.1 + r.3),
+            vec![GradientStop::new(0.0, col(c0, 0xFF)), GradientStop::new(1.0, col(c1, 0xFF))],
+            SpreadMode::Pad,
+            Transform::identity(),
+        )?;
+        Some(p)
+    }
+
+    /// Soft round light: \`c\` at \`a\` in the centre, gone at radius \`rad\`.
+    fn glow(pm: &mut Pixmap, clip: &tiny_skia::Path, cx: f32, cy: f32, rad: f32, c: Rgb, a: u8) {
+        let mut p = Paint { anti_alias: true, ..Default::default() };
+        if let Some(sh) = RadialGradient::new(
+            Point::from_xy(cx, cy),
+            Point::from_xy(cx, cy),
+            rad,
+            vec![GradientStop::new(0.0, col(c, a)), GradientStop::new(0.45, col(c, a / 3)), GradientStop::new(1.0, col(c, 0))],
+            SpreadMode::Pad,
+            Transform::identity(),
+        ) {
+            p.shader = sh;
+            pm.fill_path(clip, &p, FillRule::Winding, Transform::identity(), None);
+        }
+    }
+
+    /// A scene card over the tile's glass: gradient body, light from the top, a fine top-lit rim.
+    fn scene_card(&self, pm: &mut Pixmap, r: (f32, f32, f32, f32), c0: Rgb, c1: Rgb) -> Option<tiny_skia::Path> {
+        let u = self.u();
+        let body = gfx::rrect(r.0, r.1, r.2, r.3, RADIUS * u)?;
+        pm.fill_path(&body, &Self::grad(r, c0, c1)?, FillRule::Winding, Transform::identity(), None);
+        let mut gloss = Paint { anti_alias: true, ..Default::default() };
+        gloss.shader = LinearGradient::new(
+            Point::from_xy(0.0, r.1),
+            Point::from_xy(0.0, r.1 + r.3),
+            vec![
+                GradientStop::new(0.0, col(WHITE, 0x2A)),
+                GradientStop::new(0.38, col(WHITE, 0x00)),
+                GradientStop::new(0.8, col((0, 0, 0), 0x00)),
+                GradientStop::new(1.0, col((0, 0, 0), 0x22)),
+            ],
+            SpreadMode::Pad,
+            Transform::identity(),
+        )?;
+        pm.fill_path(&body, &gloss, FillRule::Winding, Transform::identity(), None);
+        let mut rim = Paint { anti_alias: true, ..Default::default() };
+        rim.shader = LinearGradient::new(
+            Point::from_xy(0.0, r.1),
+            Point::from_xy(0.0, r.1 + r.3),
+            vec![GradientStop::new(0.0, col(WHITE, 0x70)), GradientStop::new(0.35, col(WHITE, 0x14)), GradientStop::new(1.0, col(WHITE, 0x26))],
+            SpreadMode::Pad,
+            Transform::identity(),
+        )?;
+        pm.stroke_path(&body, &rim, &Stroke { width: (u * 0.9).max(1.0), ..Default::default() }, Transform::identity(), None);
+        Some(body)
+    }
+
+    /// The sky for a weather code: (top-left, bottom-right, light colour).
+    fn sky(pic: u8, day: bool) -> (Rgb, Rgb, Rgb) {
+        match (pic, day) {
+            (0, true) => ((0x5C, 0xB4, 0xFF), (0x1F, 0x67, 0xE0), (0xFF, 0xE2, 0x8A)),
+            (1, true) => ((0x6A, 0xAE, 0xF2), (0x2C, 0x6A, 0xCB), (0xFF, 0xE2, 0x8A)),
+            (2, true) | (3, true) => ((0x92, 0xA6, 0xBE), (0x4E, 0x62, 0x7E), (0xE8, 0xEE, 0xF6)),
+            (4, true) => ((0x6A, 0x82, 0xA2), (0x2C, 0x3D, 0x5A), (0xA8, 0xC8, 0xF0)),
+            (5, true) => ((0xA9, 0xC6, 0xE6), (0x5E, 0x80, 0xB0), (0xFF, 0xFF, 0xFF)),
+            (6, _) => ((0x52, 0x4A, 0x74), (0x1E, 0x1A, 0x36), (0xB8, 0x9C, 0xFF)),
+            (0, false) | (1, false) => ((0x2A, 0x3A, 0x78), (0x0A, 0x10, 0x30), (0x9C, 0xB4, 0xFF)),
+            _ => ((0x3A, 0x45, 0x5E), (0x12, 0x18, 0x28), (0x8C, 0xA0, 0xC8)),
+        }
+    }
+
+    /// Weather art with volume: a glowing sun or moon, clouds lit from above with a soft shadow, rounded drops.
+    fn weather_art(pm: &mut Pixmap, pic: u8, day: bool, cx: f32, cy: f32, sz: f32) {
         let sun = |pm: &mut Pixmap, cx: f32, cy: f32, r: f32| {
-            dot(pm, cx, cy, r, YELLOW, 0xFF);
-            for k in 0..8 {
-                let a = k as f32 * PI / 4.0;
-                let (dx, dy) = (a.cos(), a.sin());
-                line(pm, cx + dx * r * 1.38, cy + dy * r * 1.38, cx + dx * r * 1.75, cy + dy * r * 1.75, r * 0.24, YELLOW, 0xFF);
+            if let Some(halo) = PathBuilder::from_circle(cx, cy, r * 2.4) {
+                Self::glow(pm, &halo, cx, cy, r * 2.4, (0xFF, 0xC8, 0x3A), 0x70);
+            }
+            if let Some(disc) = PathBuilder::from_circle(cx, cy, r) {
+                let mut p = Paint { anti_alias: true, ..Default::default() };
+                if let Some(sh) = RadialGradient::new(
+                    Point::from_xy(cx - r * 0.35, cy - r * 0.4),
+                    Point::from_xy(cx, cy),
+                    r * 1.1,
+                    vec![GradientStop::new(0.0, col((0xFF, 0xF4, 0xB0), 0xFF)), GradientStop::new(0.6, col((0xFF, 0xC6, 0x2E), 0xFF)), GradientStop::new(1.0, col((0xFF, 0x9A, 0x12), 0xFF))],
+                    SpreadMode::Pad,
+                    Transform::identity(),
+                ) {
+                    p.shader = sh;
+                }
+                pm.fill_path(&disc, &p, FillRule::Winding, Transform::identity(), None);
             }
         };
         let moon = |pm: &mut Pixmap, cx: f32, cy: f32, r: f32| {
+            if let Some(halo) = PathBuilder::from_circle(cx, cy, r * 2.2) {
+                Self::glow(pm, &halo, cx, cy, r * 2.2, (0xC8, 0xD4, 0xFF), 0x50);
+            }
             let n = (r * 2.0 + 4.0).ceil() as u32;
             let Some(mut m) = Pixmap::new(n, n) else { return };
             let c = n as f32 / 2.0;
-            dot(&mut m, c, c, r, (0xF2, 0xF2, 0xF7), 0xFF);
+            if let Some(disc) = PathBuilder::from_circle(c, c, r) {
+                let mut p = Paint { anti_alias: true, ..Default::default() };
+                if let Some(sh) = LinearGradient::new(Point::from_xy(c - r, c - r), Point::from_xy(c + r, c + r), vec![GradientStop::new(0.0, col((0xFF, 0xFC, 0xF0), 0xFF)), GradientStop::new(1.0, col((0xD8, 0xDC, 0xF0), 0xFF))], SpreadMode::Pad, Transform::identity()) {
+                    p.shader = sh;
+                }
+                m.fill_path(&disc, &p, FillRule::Winding, Transform::identity(), None);
+            }
             if let Some(p) = PathBuilder::from_circle(c + r * 0.55, c - r * 0.4, r * 0.85) {
                 let mut cut = Paint { blend_mode: BlendMode::Clear, anti_alias: true, ..Default::default() };
                 cut.set_color(Color::BLACK);
@@ -1105,46 +1204,64 @@ impl Widgets {
             }
             pm.draw_pixmap((cx - c).round() as i32, (cy - c).round() as i32, m.as_ref(), &PixmapPaint::default(), Transform::identity(), None);
         };
-        let cloud = |pm: &mut Pixmap, cx: f32, cy: f32, w: f32, a: u8| {
-            let c = (0xF4, 0xF4, 0xF8);
-            dot(pm, cx - w * 0.2, cy + w * 0.02, w * 0.2, c, a);
-            dot(pm, cx + w * 0.04, cy - w * 0.1, w * 0.27, c, a);
-            dot(pm, cx + w * 0.27, cy + w * 0.05, w * 0.17, c, a);
-            fill_rr(pm, cx - w * 0.4, cy + w * 0.02, w * 0.84, w * 0.2, w * 0.1, c, a);
+        // a cloud is three puffs and a base, drawn as one shape so the light runs over it as a whole
+        let cloud = |pm: &mut Pixmap, cx: f32, cy: f32, w: f32, dark: bool| {
+            let mut pb = PathBuilder::new();
+            pb.push_circle(cx - w * 0.2, cy + w * 0.02, w * 0.2);
+            pb.push_circle(cx + w * 0.04, cy - w * 0.1, w * 0.27);
+            pb.push_circle(cx + w * 0.27, cy + w * 0.05, w * 0.17);
+            if let Some(rr) = tiny_skia::Rect::from_xywh(cx - w * 0.4, cy + w * 0.02, w * 0.84, w * 0.2) {
+                pb.push_rect(rr);
+            }
+            let Some(shape) = pb.finish() else { return };
+            if let Some((sh, ox, oy)) = gfx::shadow(&shape, w * 0.06, (0, 0, 0, 0x40)) {
+                pm.draw_pixmap(ox as i32, (oy + w * 0.05) as i32, sh.as_ref(), &PixmapPaint::default(), Transform::identity(), None);
+            }
+            let (top, bottom) = if dark { ((0xC6, 0xCC, 0xD8), (0x84, 0x8C, 0xA0)) } else { ((0xFF, 0xFF, 0xFF), (0xC8, 0xD4, 0xE6)) };
+            let mut p = Paint { anti_alias: true, ..Default::default() };
+            if let Some(sh) = LinearGradient::new(Point::from_xy(0.0, cy - w * 0.37), Point::from_xy(0.0, cy + w * 0.22), vec![GradientStop::new(0.0, col(top, 0xFF)), GradientStop::new(1.0, col(bottom, 0xFF))], SpreadMode::Pad, Transform::identity()) {
+                p.shader = sh;
+            }
+            pm.fill_path(&shape, &p, FillRule::Winding, Transform::identity(), None);
         };
-        let r = sz * 0.26;
+        let drop = |pm: &mut Pixmap, x: f32, y: f32, len: f32, wdt: f32| {
+            line(pm, x + len * 0.25, y, x - len * 0.25, y + len, wdt, (0x6C, 0xC4, 0xFF), 0xFF);
+        };
+        let r = sz * 0.24;
         match pic {
             0 if day => sun(pm, cx, cy, r),
-            0 => moon(pm, cx, cy, r * 1.25),
+            0 => moon(pm, cx, cy, r * 1.2),
             1 => {
                 if day {
-                    sun(pm, cx - sz * 0.14, cy - sz * 0.12, r * 0.78);
+                    sun(pm, cx - sz * 0.13, cy - sz * 0.13, r * 0.85);
                 } else {
-                    moon(pm, cx - sz * 0.14, cy - sz * 0.12, r);
+                    moon(pm, cx - sz * 0.13, cy - sz * 0.13, r);
                 }
-                cloud(pm, cx + sz * 0.06, cy + sz * 0.1, sz * 0.78, 0xFF);
+                cloud(pm, cx + sz * 0.06, cy + sz * 0.1, sz * 0.8, false);
             }
             3 => {
-                cloud(pm, cx, cy - sz * 0.1, sz * 0.8, 0xE0);
+                cloud(pm, cx, cy - sz * 0.1, sz * 0.8, false);
                 for k in 0..2 {
                     let ly = cy + sz * (0.2 + 0.13 * k as f32);
-                    line(pm, cx - sz * 0.32, ly, cx + sz * 0.32, ly, sz * 0.06, WHITE, 0xB0);
+                    line(pm, cx - sz * 0.32, ly, cx + sz * 0.32, ly, sz * 0.055, WHITE, 0xB0);
                 }
             }
             4 | 5 | 6 => {
-                cloud(pm, cx, cy - sz * 0.12, sz * 0.84, if pic == 6 { 0xC0 } else { 0xF0 });
-                for k in 0..3 {
-                    let dx = cx + sz * (-0.2 + 0.2 * k as f32);
-                    let dy = cy + sz * 0.22;
-                    match pic {
-                        4 => line(pm, dx + sz * 0.04, dy, dx - sz * 0.03, dy + sz * 0.14, sz * 0.055, (0x5A, 0xC8, 0xFA), 0xFF),
-                        5 => dot(pm, dx, dy + sz * 0.07, sz * 0.045, WHITE, 0xFF),
-                        _ => {}
+                if pic == 4 || pic == 5 {
+                    for k in 0..3 {
+                        let dx = cx + sz * (-0.2 + 0.2 * k as f32);
+                        let dy = cy + sz * 0.2;
+                        if pic == 4 {
+                            drop(pm, dx, dy, sz * 0.14, sz * 0.055);
+                        } else {
+                            dot(pm, dx, dy + sz * 0.07, sz * 0.045, WHITE, 0xFF);
+                        }
                     }
                 }
+                cloud(pm, cx, cy - sz * 0.12, sz * 0.84, pic == 6);
                 if pic == 6 {
                     let mut pb = PathBuilder::new();
-                    let (bx, by) = (cx + sz * 0.02, cy + sz * 0.1);
+                    let (bx, by) = (cx + sz * 0.02, cy + sz * 0.06);
                     pb.move_to(bx + sz * 0.06, by);
                     pb.line_to(bx - sz * 0.1, by + sz * 0.2);
                     pb.line_to(bx, by + sz * 0.2);
@@ -1157,7 +1274,7 @@ impl Widgets {
                     }
                 }
             }
-            _ => cloud(pm, cx, cy, sz * 0.92, 0xF0),
+            _ => cloud(pm, cx, cy, sz * 0.92, false),
         }
     }
 
@@ -1182,23 +1299,41 @@ impl Widgets {
             Some(Ok(wx)) => wx.clone(),
         };
         let (cond, pic) = widget_data::describe(wx.code);
+        let (c0, c1, light) = Self::sky(pic, wx.day);
+        let Some(body) = self.scene_card(pm, r, c0, c1) else { return };
         let deg = |v: f64| if v.is_nan() { "–".to_string() } else { format!("{:.0}°", v) };
         let hl = format!("H:{}  L:{}", deg(wx.hi), deg(wx.lo));
+        // what comes next, so a drizzle icon at 32° explains itself: "Rain likely at 17:00"
+        let next = match wx.rain_at {
+            Some((hr, _)) => format!("{} {hr:02}:00", tr("Rain likely at")),
+            None if pic == 4 => tr("Clearing up soon").to_string(),
+            None => hl.clone(),
+        };
         if Self::wide(r) {
-            let lw = w * 0.55;
-            self.text_fit(pm, &wx.place, 14.0, 700, WHITE, 0xF4, x + pad, y + pad - 2.0 * u, 0, lw - pad);
-            self.text(pm, &deg(wx.temp), 50.0, 300, WHITE, 0xFF, x + pad - 2.0 * u, y + pad + 16.0 * u, 0);
-            self.text_fit(pm, tr(cond), 13.0, 600, WHITE, 0xE0, x + pad, y + h - pad - 36.0 * u, 0, lw - pad);
-            self.text(pm, &hl, 12.0, 600, WHITE, 0xA0, x + pad, y + h - pad - 17.0 * u, 0);
-            Self::weather_icon(pm, pic, wx.day, x + lw + (w - lw) / 2.0 - pad / 2.0, y + h / 2.0, h * 0.62);
+            // like a weather status card: the words on the left, the temperature and the sky on the right
+            let ax = x + w - pad - h * 0.3;
+            Self::glow(pm, &body, ax, y + h * 0.4, h * 0.95, light, 0x50);
+            Self::weather_art(pm, pic, wx.day, ax, y + h * 0.42, h * 0.62);
+            let lw = w * 0.5 - pad;
+            self.text_fit(pm, tr(cond), 18.0, 700, WHITE, 0xFF, x + pad, y + pad, 0, lw);
+            self.text_fit(pm, &wx.place, 14.0, 500, WHITE, 0xD8, x + pad, y + pad + 25.0 * u, 0, lw);
+            self.text(pm, &deg(wx.temp), 52.0, 250, WHITE, 0xFF, x + w * 0.57, y + h * 0.5 - 38.0 * u, 2);
+            self.text_fit(pm, &next, 12.0, 600, WHITE, 0xD0, x + pad, y + h - pad - 30.0 * u, 0, w - 2.0 * pad);
+            let hl_txt = if wx.rain_at.is_some() || pic == 4 { hl.clone() } else { String::new() };
+            if !hl_txt.is_empty() {
+                self.text(pm, &hl_txt, 12.0, 600, WHITE, 0xA8, x + pad, y + h - pad - 13.0 * u, 0);
+            }
             return;
         }
         let fk = k.sqrt();
-        self.text_fit(pm, &wx.place, 13.0 * fk, 700, WHITE, 0xF4, x + pad, y + pad - 2.0 * u, 0, w - 2.0 * pad - 36.0 * u * k);
-        self.text(pm, &deg(wx.temp), 44.0 * k, 300, WHITE, 0xFF, x + pad - 2.0 * u, y + pad + 16.0 * u * k, 0);
-        Self::weather_icon(pm, pic, wx.day, x + w - pad - 16.0 * u * k, y + pad + 14.0 * u * k, 38.0 * u * k);
-        self.text_fit(pm, tr(cond), 12.5 * fk, 600, WHITE, 0xE0, x + pad, y + h - pad - 35.0 * u * fk, 0, w - 2.0 * pad);
-        self.text_fit(pm, &hl, 12.0 * fk, 600, WHITE, 0xA0, x + pad, y + h - pad - 17.0 * u * fk, 0, w - 2.0 * pad);
+        let art = 54.0 * u * k;
+        let (ax, ay) = (x + w - pad - art * 0.42, y + pad + art * 0.42);
+        Self::glow(pm, &body, ax, ay, art * 1.5, light, 0x48);
+        Self::weather_art(pm, pic, wx.day, ax, ay, art);
+        self.text_fit(pm, &wx.place, 13.0 * fk, 700, WHITE, 0xF4, x + pad, y + pad - 2.0 * u, 0, w - 2.0 * pad - art * 0.9);
+        self.text(pm, &deg(wx.temp), 44.0 * k, 250, WHITE, 0xFF, x + pad - 2.0 * u, y + pad + 15.0 * u * k, 0);
+        self.text_fit(pm, tr(cond), 12.5 * fk, 700, WHITE, 0xF0, x + pad, y + h - pad - 35.0 * u * fk, 0, w - 2.0 * pad);
+        self.text_fit(pm, &next, 11.5 * fk, 600, WHITE, 0xB8, x + pad, y + h - pad - 17.0 * u * fk, 0, w - 2.0 * pad);
     }
 
     // ------------------------------------------------------------------ input
@@ -1580,6 +1715,8 @@ mod tests {
         Data { t, power: Some((64, false, false)), cpu: 0.23, mem: 0.58, dsk: 0.71, media, ai: None, notes, tasks, weather: vec![weather; n] }
     }
 
+    thread_local! { static WX: std::cell::RefCell<Option<Weather>> = const { std::cell::RefCell::new(None) }; }
+
     fn shot(name: &str, tiles: Vec<crate::widget_cfg::Tile>, cols: usize, glass: &str) {
         unsafe {
             let _ = windows::Win32::System::Com::CoInitializeEx(None, windows::Win32::System::Com::COINIT_APARTMENTTHREADED);
@@ -1592,7 +1729,7 @@ mod tests {
         w.place();
         w.festive = true;
         w.build_glass();
-        let wx = Weather { place: "Tangerang".into(), temp: 31.4, code: 2, day: true, hi: 33.0, lo: 25.0 };
+        let wx = WX.with(|w| w.borrow().clone()).unwrap_or(Weather { place: "Tangerang".into(), temp: 31.4, code: 2, day: true, hi: 33.0, lo: 25.0, precip: 0.0, rain_at: None });
         let pm = w.draw_all(&data(n, Some(Ok(wx)))).unwrap();
         let path = format!("target/widgets_{name}.png");
         assert!(gfx::save_png(&path, pm.width(), pm.height(), pm.data()));
@@ -1604,6 +1741,11 @@ mod tests {
         use crate::widget_cfg::{Size::*, Tile};
         let tile = |s| Tile { size: s, text: "Tangerang".into(), ..Tile::new("weather") };
         shot("weather", vec![tile(Small), tile(Wide), tile(Large)], 4, "frosted");
+        for (name, code, day, rain) in [("weather_rain", 51u32, true, Some((17u32, 81u32))), ("weather_night", 0, false, None), ("weather_storm", 95, true, None)] {
+            WX.with(|w| *w.borrow_mut() = Some(Weather { place: "Tangerang".into(), temp: if day { 31.9 } else { 26.0 }, code, day, hi: 33.0, lo: 25.0, precip: 0.03, rain_at: rain }));
+            shot(name, vec![tile(Small), tile(Wide)], 4, "frosted");
+        }
+        WX.with(|w| *w.borrow_mut() = None);
     }
 
     #[test]

@@ -164,6 +164,33 @@ pub struct Weather {
     pub day: bool,
     pub hi: f64,
     pub lo: f64,
+    /// rain falling now, mm in the last 15 minutes
+    pub precip: f64,
+    /// the next hour (0..=23) in the coming 12 where rain is likely (chance >= 50%), with that chance
+    pub rain_at: Option<(u32, u32)>,
+}
+
+/// The first hour after the current one in which rain is likely, from Open-Meteo's hourly forecast.
+fn next_rain(f: &serde_json::Value) -> Option<(u32, u32)> {
+    let hour_of = |s: &str| s.get(11..13).and_then(|h| h.parse::<u32>().ok());
+    let now = f["current"]["time"].as_str()?;
+    let (now_day, now_h) = (now.get(..10)?, hour_of(now)?);
+    let h = &f["hourly"];
+    let times = h["time"].as_array()?;
+    for (i, t) in times.iter().enumerate() {
+        let t = t.as_str()?;
+        let later = t.get(..10)? > now_day || (t.get(..10)? == now_day && hour_of(t)? > now_h);
+        if !later {
+            continue;
+        }
+        let prob = h["precipitation_probability"][i].as_u64().unwrap_or(0) as u32;
+        let code = h["weather_code"][i].as_u64().unwrap_or(0);
+        let mm = h["precipitation"][i].as_f64().unwrap_or(0.0);
+        if prob >= 50 && (code >= 51 || mm >= 0.2) {
+            return Some((hour_of(t)?, prob));
+        }
+    }
+    None
 }
 
 type WeatherEntry = (Instant, Result<Weather, String>);
@@ -191,7 +218,7 @@ fn fetch_weather(city: &str) -> Result<Weather, String> {
     let place = r["name"].as_str().unwrap_or(city).to_string();
     let f = get(
         "api.open-meteo.com",
-        &format!("/v1/forecast?latitude={lat:.3}&longitude={lon:.3}&current=temperature_2m,weather_code,is_day&daily=temperature_2m_max,temperature_2m_min&timezone=auto&forecast_days=1"),
+        &format!("/v1/forecast?latitude={lat:.3}&longitude={lon:.3}&current=temperature_2m,weather_code,is_day,precipitation&hourly=weather_code,precipitation_probability,precipitation&forecast_hours=13&daily=temperature_2m_max,temperature_2m_min&timezone=auto&forecast_days=1"),
     )?;
     let c = &f["current"];
     Ok(Weather {
@@ -201,6 +228,8 @@ fn fetch_weather(city: &str) -> Result<Weather, String> {
         day: c["is_day"].as_u64().unwrap_or(1) == 1,
         hi: f["daily"]["temperature_2m_max"][0].as_f64().unwrap_or(f64::NAN),
         lo: f["daily"]["temperature_2m_min"][0].as_f64().unwrap_or(f64::NAN),
+        precip: c["precipitation"].as_f64().unwrap_or(0.0),
+        rain_at: next_rain(&f),
     })
 }
 
@@ -240,10 +269,17 @@ pub fn describe(code: u32) -> (&'static str, u8) {
         2 => ("Partly Cloudy", 1),
         3 => ("Cloudy", 2),
         45 | 48 => ("Fog", 3),
-        51..=57 => ("Drizzle", 4),
-        61..=67 => ("Rain", 4),
+        51 => ("Light Drizzle", 4),
+        53 | 55 => ("Drizzle", 4),
+        56 | 57 => ("Freezing Drizzle", 4),
+        61 => ("Light Rain", 4),
+        63 => ("Rain", 4),
+        65 => ("Heavy Rain", 4),
+        66 | 67 => ("Freezing Rain", 4),
         71..=77 => ("Snow", 5),
-        80..=82 => ("Showers", 4),
+        80 => ("Light Showers", 4),
+        81 => ("Showers", 4),
+        82 => ("Heavy Showers", 4),
         85 | 86 => ("Snow Showers", 5),
         95..=99 => ("Thunderstorm", 6),
         _ => ("Cloudy", 2),
