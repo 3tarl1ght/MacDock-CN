@@ -5,6 +5,9 @@
 **A macOS-style dock and menu bar for Windows 11.**
 Written from scratch in Rust on plain Win32. No Windhawk, no Explorer patching.
 
+> **简体中文分支** — this fork adds a complete Simplified Chinese interface and Chinese date
+> formatting on top of upstream. See [README.zh-CN.md](README.zh-CN.md).
+
 <img src="docs/film.webp" alt="MacDock running on Windows 11: the dock magnifies under the pointer, a window minimizes into its icon with the genie effect, then the battery and Control Center flyouts open from the menu bar" width="100%">
 
 <sub>Every shot is a frame of one screen recording on a Windows 11 laptop. Full quality: <a href="docs/macdock.mp4">docs/macdock.mp4</a></sub>

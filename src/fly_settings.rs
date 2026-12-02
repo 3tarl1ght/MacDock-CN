@@ -60,8 +60,8 @@ pub enum Change {
     EditWidgets(usize),
 }
 
-const LANGS: [&str; 3] = ["auto", "en", "id"];
-const LANG_NAMES: [&str; 3] = ["Auto", "English", "Indonesia"];
+const LANGS: [&str; 4] = ["auto", "en", "id", "zh"];
+const LANG_NAMES: [&str; 4] = ["Auto", "English", "Indonesia", "简体中文"];
 const STYLES: [&str; 2] = ["apps", "classic"];
 const STYLE_NAMES: [&str; 2] = ["Apps window", "Full screen"];
 const SEASONS: [&str; 3] = ["auto", "on", "off"];

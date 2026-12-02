@@ -700,9 +700,9 @@ impl Widgets {
             // beside the dial: the day, the time and the date
             let tx = x + h + 4.0 * u;
             let tw = w - h - 20.0 * u;
-            self.text(pm, tr(DAYS[t.wDayOfWeek as usize % 7]), 12.0, 700, self.accent(i), 0xFF, tx, y + 34.0 * u, 0);
+            self.text(pm, crate::i18n::weekday_upper(t.wDayOfWeek as u32), 12.0, 700, self.accent(i), 0xFF, tx, y + 34.0 * u, 0);
             self.text_fit(pm, &format!("{:02}:{:02}", t.wHour, t.wMinute), 44.0, 300, WHITE, 0xFF, tx - 2.0 * u, y + 52.0 * u, 0, tw);
-            let date = format!("{} {}", t.wDay, tr(MONTHS[(t.wMonth as usize + 11) % 12]));
+            let date = crate::i18n::day_month(t.wDay as u32, t.wMonth as u32);
             self.text_fit(pm, &date, 13.0, 600, WHITE, 0xB0, tx, y + h - 48.0 * u, 0, tw);
         }
     }
@@ -714,11 +714,11 @@ impl Widgets {
         let pad = 16.0 * u * k.sqrt();
         let t = d.t;
         let big = if Self::wide(r) { 64.0 } else { 46.0 * k };
-        self.text(pm, tr(DAYS[t.wDayOfWeek as usize % 7]), 12.0 * k.sqrt(), 700, self.accent(i), 0xFF, x + pad, y + pad, 0);
+        self.text(pm, crate::i18n::weekday_upper(t.wDayOfWeek as u32), 12.0 * k.sqrt(), 700, self.accent(i), 0xFF, x + pad, y + pad, 0);
         let time = format!("{:02}:{:02}", t.wHour, t.wMinute);
         let ty = if Self::wide(r) { y + (h - self.line_h(big, 300)) / 2.0 } else { y + pad + 24.0 * u * k };
         self.text_fit(pm, &time, big, 300, WHITE, 0xFF, x + pad - 2.0 * u, ty, 0, w - 2.0 * pad);
-        let date = format!("{} {}", t.wDay, tr(MONTHS[(t.wMonth as usize + 11) % 12]));
+        let date = crate::i18n::day_month(t.wDay as u32, t.wMonth as u32);
         self.text(pm, &date, 13.0 * k.sqrt(), 600, WHITE, 0xB0, x + pad, y + h - pad - 18.0 * u * k.sqrt(), 0);
     }
 
@@ -728,12 +728,12 @@ impl Widgets {
         let pad = 16.0 * u;
         let t = d.t;
         let acc = self.accent(i);
-        let month = format!("{} {}", tr(MONTHS[(t.wMonth as usize + 11) % 12]), t.wYear);
+        let month = crate::i18n::month_year(t.wYear as i32, t.wMonth as u32);
         if Self::wide(r) || self.k(r) > 1.5 {
             // the day on the left (or on top), the month beside (or under) it
             let wide = Self::wide(r);
             let (lw, lh) = if wide { (h, h) } else { (w, h * 0.34) };
-            self.text(pm, tr(DAYS[t.wDayOfWeek as usize % 7]), 12.0, 700, acc, 0xFF, x + pad, y + pad, 0);
+            self.text(pm, crate::i18n::weekday_upper(t.wDayOfWeek as u32), 12.0, 700, acc, 0xFF, x + pad, y + pad, 0);
             self.text(pm, &t.wDay.to_string(), 58.0, 300, WHITE, 0xFF, x + pad - 3.0 * u, y + pad + 12.0 * u, 0);
             if wide {
                 self.text_fit(pm, &month, 13.0, 600, WHITE, 0xB0, x + pad, y + lh - pad - 18.0 * u, 0, lw - 2.0 * pad);
@@ -744,7 +744,7 @@ impl Widgets {
             }
             return;
         }
-        self.text(pm, tr(DAYS[t.wDayOfWeek as usize % 7]), 12.0, 700, acc, 0xFF, x + pad, y + pad, 0);
+        self.text(pm, crate::i18n::weekday_upper(t.wDayOfWeek as u32), 12.0, 700, acc, 0xFF, x + pad, y + pad, 0);
         self.text(pm, &t.wDay.to_string(), 58.0, 300, WHITE, 0xFF, x + pad - 3.0 * u, y + pad + 12.0 * u, 0);
         self.text_fit(pm, &month, 13.0, 600, WHITE, 0xB0, x + pad, y + h - pad - 18.0 * u, 0, w - 2.0 * pad);
     }
@@ -760,13 +760,13 @@ impl Widgets {
         let rh = (h - if title { 20.0 * u } else { 0.0 }) / rows;
         let fs = ((rh.min(cw) * 0.52) / u).clamp(7.5, 20.0);
         if title {
-            self.text(pm, &tr(MONTHS[(mm - 1) as usize]).to_uppercase(), (fs * 1.05).max(11.0), 700, acc, 0xFF, x + 2.0 * u, y, 0);
+            self.text(pm, &crate::i18n::month_name(mm as u32).to_uppercase(), (fs * 1.05).max(11.0), 700, acc, 0xFF, x + 2.0 * u, y, 0);
             y += 20.0 * u;
             h -= 20.0 * u;
         }
         let _ = h;
         let fh = self.line_h(fs, 600);
-        for (c, l) in ["S", "M", "T", "W", "T", "F", "S"].iter().enumerate() {
+        for (c, l) in crate::i18n::weekday_heads().iter().enumerate() {
             self.text(pm, l, fs * 0.9, 600, WHITE, 0x70, x + cw * (c as f32 + 0.5), y + (rh - fh) / 2.0, 1);
         }
         let first = weekday(yy, mm, 1);
@@ -795,7 +795,7 @@ impl Widgets {
         let (label, pct, v, colr) = match d.power {
             Some((p, ac, charging)) => {
                 let colr = if charging || ac { self.accent(i) } else if p <= 20 { RED } else if p <= 40 { YELLOW } else { self.accent(i) };
-                (if charging { "Charging" } else if ac { "Plugged In" } else { "Battery" }, format!("{p}%"), p as f32 / 100.0, colr)
+                (if charging { tr("Charging") } else if ac { tr("Plugged In") } else { tr("Battery") }, format!("{p}%"), p as f32 / 100.0, colr)
             }
             None => ("AC Power", "—".to_string(), 0.0, GREEN),
         };
@@ -878,7 +878,11 @@ impl Widgets {
             n if n > 0 => (n.to_string(), tr("days to go").to_string()),
             n => ((-n).to_string(), tr("days ago").to_string()),
         };
-        let when = format!("{td} {} {ty}", tr(MONTHS[(tm - 1) as usize]));
+        let when = if crate::i18n::is_zh() {
+            format!("{}年{}月{}日", ty, tm, td)
+        } else {
+            format!("{td} {} {ty}", crate::i18n::month_name(tm as u32))
+        };
         if Self::wide(r) {
             let nw = self.text(pm, &num, 64.0, 300, WHITE, 0xFF, x + pad - 2.0 * u, y + (h - self.line_h(64.0, 300)) / 2.0 - 6.0 * u, 0);
             let tx = x + pad + nw + 16.0 * u;

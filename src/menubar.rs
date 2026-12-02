@@ -245,6 +245,12 @@ fn clock_text() -> String {
     const DAYS: [&str; 7] = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
     const MONTHS: [&str; 12] = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
     let t = unsafe { GetLocalTime() };
+    if crate::i18n::is_zh() {
+        return format!(
+            "{} {}月{}日   {:02}:{:02}",
+            crate::i18n::weekday_abbr(t.wDayOfWeek as u32), t.wMonth, t.wDay, t.wHour, t.wMinute
+        );
+    }
     format!(
         "{} {} {}   {:02}:{:02}",
         DAYS[t.wDayOfWeek as usize % 7], t.wDay, MONTHS[(t.wMonth as usize + 11) % 12], t.wHour, t.wMinute
