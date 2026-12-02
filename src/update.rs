@@ -51,7 +51,17 @@ pub fn take_install() -> Option<Outcome> {
 
 /// "v0.2.10" -> [0, 2, 10]
 fn parse(v: &str) -> Vec<u64> {
-    v.trim().trim_start_matches(['v', 'V']).split('.').map(|p| p.chars().take_while(char::is_ascii_digit).collect::<String>().parse().unwrap_or(0)).collect()
+    let v = v.trim().trim_start_matches(['v', 'V']);
+    let mut parts: Vec<u64> = v
+        .split('.')
+        .map(|p| p.chars().take_while(char::is_ascii_digit).collect::<String>().parse().unwrap_or(0))
+        .collect();
+    // "0.6.2-cn2" -> [0, 6, 2, 2]: the branch revision is a fourth component, so cn2 counts as newer than cn1.
+    if let Some(i) = v.to_ascii_lowercase().find("-cn") {
+        let n = v[i + 3..].chars().take_while(char::is_ascii_digit).collect::<String>().parse().unwrap_or(0);
+        parts.push(n);
+    }
+    parts
 }
 
 pub fn newer(a: &str, b: &str) -> bool {
@@ -254,6 +264,13 @@ mod tests {
         assert!(!newer("v0.1.2", "0.1.2"));
         assert!(!newer("0.1.1", "0.1.2"));
         assert!(!newer("", "0.1.2"));
+        // -cnN counts as a fourth component, or cn2 would look identical to cn1
+        assert!(newer("v0.6.2-cn2", "0.6.2-cn1"));
+        assert!(!newer("0.6.2-cn1", "0.6.2-cn2"));
+        assert!(!newer("0.6.2-cn1", "0.6.2-cn1"));
+        assert!(newer("0.6.2-cn1", "0.6.2"));
+        assert!(newer("0.7.0", "0.6.2-cn9"));
+        assert!(!newer("0.6.2-cn9", "0.7.0"));
     }
 
     /// Hits the real GitHub API: cargo test -- --ignored live_check
