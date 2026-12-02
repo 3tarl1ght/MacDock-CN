@@ -6,6 +6,10 @@ Each release on GitHub uses its section from this file as its notes.
 
 ## [Unreleased]
 
+### Changed
+- Fresh installs and Restore Defaults start with menu bar AI usage, recent apps and the macOS-style Alt+Tab
+  switcher off, following the rest of the stock macOS look.
+
 ### Fixed
 - A dock icon whose artwork is white-only (the variant a packaged app ships for the dark taskbar, e.g. Codex's
   `Square44x44Logo.targetsize-256_altform-unplated.png`) was drawn white on the near-white tile and lost all its
