@@ -551,27 +551,75 @@ fn glyph(pm: &mut Pixmap, g: char, px: f32, c: Rgb, a: u8, cx: f32, cy: f32) {
     pm.draw_pixmap(x.round() as i32, y.round() as i32, t.as_ref(), &p, Transform::identity(), None);
 }
 
-/// The Batteries tile at `px` square: a Liquid Glass chip (light frosted fill, a top-lit rim) with one
-/// battery ring per device (up to four), each around its device's glyph.
-pub fn tile(px: u32, devs: &[Device]) -> Option<Pixmap> {
-    let mut pm = Pixmap::new(px, px)?;
+/// How many icon widths the Batteries widget takes: one device = ring + big number, more = one row each.
+pub fn card_wide(n: usize) -> f64 {
+    if n <= 1 { 2.6 } else { 3.6 }
+}
+
+fn text_px(s: &str, px: f32, weight: i32) -> Font {
+    let _ = s;
+    Font { face: gfx::UI, px: px.round().max(1.0) as i32, weight }
+}
+
+/// White text with a soft dark shadow under it, so it reads on light glass too. Anchor 0 left, 2 right; y = centre.
+#[allow(clippy::too_many_arguments)]
+fn label_at(pm: &mut Pixmap, s: &str, px: f32, weight: i32, a: u8, x: f32, cy: f32, anchor: u8) -> f32 {
+    let f = text_px(s, px, weight);
+    let Some(t) = gfx::text_ex(s, Font { ..f }, (255, 255, 255)) else { return 0.0 };
+    let sh = gfx::text_ex(s, text_px(s, px, weight), (0, 0, 0));
+    let w = t.width() as f32;
+    let x = if anchor == 2 { x - w } else { x };
+    let y = cy - t.height() as f32 / 2.0;
+    if let Some(sh) = sh {
+        let p = PixmapPaint { opacity: a as f32 / 255.0 * 0.35, ..Default::default() };
+        pm.draw_pixmap(x.round() as i32, (y + (px / 14.0).max(1.0)).round() as i32, sh.as_ref(), &p, Transform::identity(), None);
+    }
+    let p = PixmapPaint { opacity: a as f32 / 255.0, ..Default::default() };
+    pm.draw_pixmap(x.round() as i32, y.round() as i32, t.as_ref(), &p, Transform::identity(), None);
+    w
+}
+
+/// `s` cut with an ellipsis to fit `max_w` px.
+fn fit(s: &str, px: f32, weight: i32, max_w: f32) -> String {
+    if gfx::measure(s, text_px(s, px, weight)).0 as f32 <= max_w {
+        return s.to_string();
+    }
+    let mut cs: Vec<char> = s.chars().collect();
+    while !cs.is_empty() {
+        cs.pop();
+        let t: String = cs.iter().collect::<String>() + "…";
+        if gfx::measure(&t, text_px(&t, px, weight)).0 as f32 <= max_w {
+            return t;
+        }
+    }
+    String::new()
+}
+
+fn pct_text(d: &Device) -> String {
+    if d.known { format!("{}%", d.level) } else { "–".into() }
+}
+
+/// The Batteries dock widget, `px` tall and card_wide(n) icon widths long, in MacDock's own Liquid Glass: a light
+/// frosted chip with a top-lit rim. One device: its battery ring with the device glyph, then the name over a big
+/// percentage. Several (up to three): one row each, glyph, name, a level bar and the percentage.
+pub fn card(px: u32, devs: &[Device]) -> Option<Pixmap> {
     let s = px as f32;
-    let r = s * 0.225;
+    let wpx = (s * card_wide(devs.len()) as f32).round() as u32;
+    let wf = wpx as f32;
+    let mut pm = Pixmap::new(wpx, px)?;
     let inset = s * 0.02;
-    let body = gfx::rrect(inset, inset, s - 2.0 * inset, s - 2.0 * inset, r)?;
-    // glass: a faint shade so white rings read on bright wallpapers, then a white veil brighter at the top
-    pm.fill_path(&body, &paint((0x10, 0x14, 0x1C), 0x1C), FillRule::Winding, Transform::identity(), None);
+    let body = gfx::rrect(inset, inset, wf - 2.0 * inset, s - 2.0 * inset, s * 0.26)?;
+    pm.fill_path(&body, &paint((0x10, 0x14, 0x1C), 0x26), FillRule::Winding, Transform::identity(), None);
     let mut veil = Paint::default();
     veil.anti_alias = true;
     veil.shader = LinearGradient::new(
         Point::from_xy(0.0, 0.0),
         Point::from_xy(0.0, s),
-        vec![GradientStop::new(0.0, col((255, 255, 255), 0x62)), GradientStop::new(0.55, col((255, 255, 255), 0x2A)), GradientStop::new(1.0, col((255, 255, 255), 0x3A))],
+        vec![GradientStop::new(0.0, col((255, 255, 255), 0x5A)), GradientStop::new(0.55, col((255, 255, 255), 0x26)), GradientStop::new(1.0, col((255, 255, 255), 0x34))],
         SpreadMode::Pad,
         Transform::identity(),
     )?;
     pm.fill_path(&body, &veil, FillRule::Winding, Transform::identity(), None);
-    // rim: bright along the top edge, fading round the sides, a soft return at the bottom (lit from above)
     let mut rim = Paint::default();
     rim.anti_alias = true;
     rim.shader = LinearGradient::new(
@@ -583,32 +631,73 @@ pub fn tile(px: u32, devs: &[Device]) -> Option<Pixmap> {
     )?;
     pm.stroke_path(&body, &rim, &Stroke { width: (s / 48.0).max(1.0), ..Default::default() }, Transform::identity(), None);
 
-    let shown: Vec<&Device> = devs.iter().take(4).collect();
-    let spots: Vec<(f32, f32, f32)> = match shown.len() {
-        0 => vec![],
-        1 => vec![(0.5, 0.5, 0.31)],
-        2 => vec![(0.285, 0.5, 0.175), (0.715, 0.5, 0.175)],
-        _ => vec![(0.29, 0.29, 0.16), (0.71, 0.29, 0.16), (0.29, 0.71, 0.16), (0.71, 0.71, 0.16)],
-    };
-    if shown.is_empty() {
-        glyph(&mut pm, '\u{E83F}', s * 0.42, (255, 255, 255), 0xD0, s / 2.0, s / 2.0);
-        return Some(pm);
-    }
-    for (d, &(fx, fy, fr)) in shown.iter().zip(&spots) {
-        let (cx, cy, rr) = (fx * s, fy * s, fr * s);
-        let w = rr * 0.24;
-        let track = PathBuilder::from_circle(cx, cy, rr)?;
-        pm.stroke_path(&track, &paint((255, 255, 255), 0x48), &Stroke { width: w, ..Default::default() }, Transform::identity(), None);
-        let (c, a) = level_rgb(d);
-        let v = if d.known { (d.level as f32 / 100.0).clamp(0.0, 1.0) } else { 0.0 };
-        if v > 0.0 {
-            arc(&mut pm, cx, cy, rr, 0.0, v * std::f32::consts::TAU, w, &paint(c, a));
+    let pad = s * 0.14;
+    match devs {
+        [] => {
+            glyph(&mut pm, '\u{E83F}', s * 0.42, (255, 255, 255), 0xD0, s / 2.0, s / 2.0);
         }
-        let ga = if d.asleep { 0x90 } else { 0xF2 };
-        glyph(&mut pm, d.kind.glyph(), rr * 1.05, (255, 255, 255), ga, cx, cy);
-        if d.charging {
-            // a small bolt on the ring's top
-            glyph(&mut pm, '\u{E945}', rr * 0.55, (0x30, 0xD1, 0x58), 0xFF, cx, cy - rr);
+        [d] => {
+            // ring with the glyph on the left, name and big number on the right
+            let rr = s * 0.31;
+            let (cx, cy) = (pad + rr, s / 2.0);
+            let w = rr * 0.22;
+            let track = PathBuilder::from_circle(cx, cy, rr)?;
+            pm.stroke_path(&track, &paint((255, 255, 255), 0x48), &Stroke { width: w, ..Default::default() }, Transform::identity(), None);
+            let (c, a) = level_rgb(d);
+            let v = if d.known { (d.level as f32 / 100.0).clamp(0.0, 1.0) } else { 0.0 };
+            if v > 0.0 {
+                arc(&mut pm, cx, cy, rr, 0.0, v * std::f32::consts::TAU, w, &paint(c, a));
+            }
+            glyph(&mut pm, d.kind.glyph(), rr * 1.0, (255, 255, 255), if d.asleep { 0x90 } else { 0xF2 }, cx, cy);
+            if d.charging {
+                glyph(&mut pm, '\u{E945}', rr * 0.55, (0x30, 0xD1, 0x58), 0xFF, cx, cy - rr);
+            }
+            let x0 = cx + rr + s * 0.13;
+            let max_w = wf - x0 - pad;
+            let name = fit(&d.name, s * 0.2, 600, max_w);
+            label_at(&mut pm, &name, s * 0.2, 600, 0xE0, x0, s * 0.31, 0);
+            let big = pct_text(d);
+            let bw = label_at(&mut pm, &big, s * 0.38, 700, if d.asleep { 0xA8 } else { 0xFF }, x0, s * 0.63, 0);
+            if d.asleep {
+                label_at(&mut pm, crate::i18n::t("asleep"), s * 0.17, 600, 0xB0, x0 + bw + s * 0.07, s * 0.67, 0);
+            }
+        }
+        _ => {
+            let rows: Vec<&Device> = devs.iter().take(3).collect();
+            let n = rows.len() as f32;
+            let row_h = (s - 2.0 * pad * 0.8) / n.max(2.0);
+            let top = (s - row_h * n) / 2.0;
+            let fs = (row_h * 0.6).min(s * 0.21);
+            let x_glyph = pad + fs * 0.6;
+            let x_name = pad + fs * 1.5;
+            let pct_w = gfx::measure("100%", text_px("100%", fs, 700)).0 as f32;
+            let x_pct = wf - pad;
+            let name_w = fs * 7.0;
+            let bar_x0 = x_name + name_w + s * 0.06;
+            let bar_x1 = x_pct - pct_w - s * 0.1;
+            for (i, d) in rows.iter().enumerate() {
+                let cy = top + row_h * (i as f32 + 0.5);
+                let a = if d.asleep { 0xA8 } else { 0xFF };
+                glyph(&mut pm, d.kind.glyph(), fs * 1.05, (255, 255, 255), a, x_glyph, cy);
+                let name = fit(&d.name, fs, 600, name_w);
+                label_at(&mut pm, &name, fs, 600, a, x_name, cy, 0);
+                if bar_x1 > bar_x0 + 4.0 {
+                    let bh = (fs * 0.32).max(2.0);
+                    let bw = bar_x1 - bar_x0;
+                    if let Some(t) = gfx::rrect(bar_x0, cy - bh / 2.0, bw, bh, bh / 2.0) {
+                        pm.fill_path(&t, &paint((255, 255, 255), 0x40), FillRule::Winding, Transform::identity(), None);
+                    }
+                    let v = if d.known { (d.level as f32 / 100.0).clamp(0.0, 1.0) } else { 0.0 };
+                    if v > 0.0 {
+                        let (c, ca) = level_rgb(d);
+                        if let Some(t) = gfx::rrect(bar_x0, cy - bh / 2.0, (bw * v).max(bh), bh, bh / 2.0) {
+                            pm.fill_path(&t, &paint(c, ca), FillRule::Winding, Transform::identity(), None);
+                        }
+                    }
+                }
+                let pt = if d.charging { format!("⚡{}", pct_text(d)) } else { pct_text(d) };
+                label_at(&mut pm, &pt, fs, 700, a, x_pct, cy, 2);
+            }
         }
     }
     Some(pm)
@@ -655,22 +744,21 @@ mod tests {
         d.extend(bluetooth());
         println!("{d:#?}");
         let demo = vec![Device { id: "x".into(), name: "Demo".into(), kind: Kind::Mouse, level: 96, charging: false, asleep: false, known: true }];
-        for (n, name) in [(1usize, "batteries"), (2, "batteries2"), (4, "batteries4")] {
+        for (n, name) in [(1usize, "batteries"), (2, "batteries2"), (3, "batteries4")] {
             let mut v: Vec<Device> = demo.iter().cycle().take(n).cloned().collect();
+            v[0].name = "EWEADN M300".into();
             if n > 1 {
                 v[1].kind = Kind::Headset;
                 v[1].level = 18;
             }
-            if n > 3 {
+            if n > 2 {
                 v[2].kind = Kind::Keyboard;
                 v[2].charging = true;
                 v[2].level = 55;
-                v[3].kind = Kind::Gamepad;
-                v[3].asleep = true;
-                v[3].level = 40;
+
             }
-            let t = tile(128, &v).unwrap();
-            gfx::save_png(&format!("target/{name}.png"), 128, 128, t.data());
+            let t = card(96, &v).unwrap();
+            gfx::save_png(&format!("target/{name}.png"), t.width(), t.height(), t.data());
         }
     }
 }

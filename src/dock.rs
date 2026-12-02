@@ -214,6 +214,8 @@ struct Item {
     trash: bool,
     stack: bool,       // the Downloads stack
     batteries: bool,   // the wireless batteries tile (wireless.rs)
+    /// width in icon widths: 1 for an icon, more for a dock widget (which does not magnify)
+    wide: f64,
     sep_before: bool,  // a divider goes before this item
     icon: Option<Rc<Pixmap>>,
     wins: Vec<AppWindow>,
@@ -242,7 +244,7 @@ struct Item {
 impl Item {
     fn new(key: String, name: String, icon: Option<Rc<Pixmap>>, presence: f64) -> Item {
         Item {
-            key, name, launch: None, aumid: None, profile_directory: None, exe: None, trash: false, stack: false, batteries: false, sep_before: false, icon, wins: Vec::new(),
+            key, name, launch: None, aumid: None, profile_directory: None, exe: None, trash: false, stack: false, batteries: false, wide: 1.0, sep_before: false, icon, wins: Vec::new(),
             scale: 1.0, presence, leaving: false, x: 0.0, size: 0.0, bounce_t: 0.0,
             launching: false, launch_started: Instant::now(), wins_at_launch: 0,
             attention: false, attention_bounce: false, attention_started: Instant::now(), attention_last: None,
@@ -725,7 +727,7 @@ impl Dock {
             } else if it.batteries {
                 let (devs, gen) = crate::wireless::devices();
                 self.batt_drawn = (gen, px);
-                crate::wireless::tile(px, &devs).map(Rc::new)
+                crate::wireless::card(px, &devs).map(Rc::new)
             } else {
                 it.launch.clone().and_then(|src| self.app_icon(&it.key, &src, it.exe.clone().as_deref()))
             };
@@ -1003,7 +1005,8 @@ impl Dock {
                     b
                 });
                 if b.icon.is_none() || self.batt_drawn != (gen, px) {
-                    b.icon = crate::wireless::tile(px, &devs).map(Rc::new);
+                    b.wide = crate::wireless::card_wide(devs.len());
+                    b.icon = crate::wireless::card(px, &devs).map(Rc::new);
                     b.name = crate::wireless::label(&devs);
                     self.batt_drawn = (gen, px);
                     self.wake();
@@ -1072,11 +1075,11 @@ impl Dock {
 
     /// Like macOS: the dock grows to the screen edges, then its icons shrink so everything still fits.
     fn fit_icons(&mut self) {
-        let n = self.items.iter().filter(|i| !i.leaving).count();
-        if n == 0 {
+        let n: f64 = self.items.iter().filter(|i| !i.leaving).map(|i| i.wide).sum();
+        if n == 0.0 {
             return;
         }
-        let b = (self.screen_w - 2.0 * 16.0 - PAD_X * 2.0 - 1.0) / (n as f64 * 1.14);
+        let b = (self.screen_w - 2.0 * 16.0 - PAD_X * 2.0 - 1.0) / (n * 1.14);
         let next = if b >= self.cfg.icon_size { f64::MAX } else { b.floor() };
         if next != self.fit_b {
             self.fit_b = next;
@@ -1094,7 +1097,7 @@ impl Dock {
         let (b, gap) = (self.b(), self.gap());
         self.win_w = self
             .screen_w
-            .min(self.items.len() as f64 * (b * self.cfg.magnify + gap) + PAD_X * 2.0 + 2.0 * gap + 320.0);
+            .min(self.items.iter().map(|i| i.wide).sum::<f64>() * (b * self.cfg.magnify + gap) + PAD_X * 2.0 + 2.0 * gap + 320.0);
         self.win_h = BOTTOM_GAP + self.plate_h() + b * (self.cfg.magnify - 1.0) + 64.0;
     }
 
@@ -1195,7 +1198,7 @@ impl Dock {
 
     fn item_at(&self, x: f64) -> Option<usize> {
         let g = self.gap() / 2.0;
-        self.items.iter().position(|i| !i.leaving && x >= i.x - g && x < i.x + i.size + g)
+        self.items.iter().position(|i| !i.leaving && x >= i.x - g && x < i.x + i.size * i.wide + g)
     }
 
     fn index_of(&self, key: &str) -> Option<usize> {
@@ -1466,7 +1469,7 @@ impl Dock {
                 // centred above the icon, its bottom a little over the icon's top
                 let slide = self.slide();
                 let top = self.win_y() + self.win_h - BOTTOM_GAP - PAD - it.size + slide - 6.0;
-                anchor = Anchor::Above(((self.win_x() + it.x + it.size / 2.0) * dpi).round() as i32, (top * dpi).round() as i32);
+                anchor = Anchor::Above(((self.win_x() + it.x + it.size * it.wide / 2.0) * dpi).round() as i32, (top * dpi).round() as i32);
             }
         }
         let chosen = self.popup(&entries, anchor, dpi);
@@ -1656,7 +1659,7 @@ impl Dock {
         entries.push(Entry::item("Open in Explorer"));
         let it = &self.items[i];
         let top = self.win_y() + self.win_h - BOTTOM_GAP - PAD - it.size + self.slide() - 6.0;
-        let anchor = Anchor::Above(((self.win_x() + it.x + it.size / 2.0) * self.dpi).round() as i32, (top * self.dpi).round() as i32);
+        let anchor = Anchor::Above(((self.win_x() + it.x + it.size * it.wide / 2.0) * self.dpi).round() as i32, (top * self.dpi).round() as i32);
         let n = entries.len();
         let chosen = self.popup(&entries, anchor, self.dpi);
         self.wake();
@@ -1678,7 +1681,7 @@ impl Dock {
         entries.push(Entry::item("Bluetooth & devices…"));
         let it = &self.items[i];
         let top = self.win_y() + self.win_h - BOTTOM_GAP - PAD - it.size + self.slide() - 6.0;
-        let anchor = Anchor::Above(((self.win_x() + it.x + it.size / 2.0) * self.dpi).round() as i32, (top * self.dpi).round() as i32);
+        let anchor = Anchor::Above(((self.win_x() + it.x + it.size * it.wide / 2.0) * self.dpi).round() as i32, (top * self.dpi).round() as i32);
         let n = entries.len();
         let chosen = self.popup(&entries, anchor, self.dpi);
         self.wake();
@@ -1754,10 +1757,10 @@ impl Dock {
             if it.sep_before {
                 x += gap + 1.0;
             }
-            let center = x + b * it.presence / 2.0;
-            x += (b + gap) * it.presence;
+            let center = x + b * it.wide * it.presence / 2.0;
+            x += (b * it.wide + gap) * it.presence;
             let mut target = 1.0;
-            if hovering {
+            if hovering && it.wide <= 1.0 {
                 let d = (mx - center).abs();
                 if d < r {
                     target = 1.0 + (mag - 1.0) * ((std::f64::consts::PI * d / r).cos() + 1.0) / 2.0;
@@ -1815,10 +1818,10 @@ impl Dock {
             if it.dot != want {
                 settled = false;
             }
-            if hovering && !self.dragging && mx >= x - gap / 2.0 && mx < x + size + gap / 2.0 {
+            if hovering && !self.dragging && mx >= x - gap / 2.0 && mx < x + size * it.wide + gap / 2.0 {
                 self.hovered = Some(idx);
             }
-            x += (b * it.scale + gap) * it.presence;
+            x += (b * it.scale * it.wide + gap) * it.presence;
         }
 
         if self.drag_files {
@@ -1960,7 +1963,7 @@ impl Dock {
             if it.sep_before {
                 w += gap + 1.0;
             }
-            w += (b * scale(it) + gap) * it.presence;
+            w += (b * scale(it) * it.wide + gap) * it.presence;
         }
         (w - gap).max(0.0)
     }
@@ -2203,7 +2206,7 @@ impl Dock {
                 (it.presence * 1.3).min(1.0)
             };
             if let Some(ic) = &it.icon {
-                let s = (it.size / ic.width() as f64) as f32;
+                let s = (it.size / ic.height() as f64) as f32;
                 let tf = base.pre_translate(ix as f32, iy as f32).pre_scale(s, s);
                 let pp = PixmapPaint { opacity: opacity as f32, quality: FilterQuality::Bilinear, ..Default::default() };
                 pm.draw_pixmap(0, 0, ic.as_ref().as_ref(), &pp, tf, None);
@@ -2265,7 +2268,7 @@ impl Dock {
         if let (Some(i), Some((_, txt))) = (self.hovered, &self.label) {
             let it = &self.items[i];
             let (lw, lh) = (txt.width() as f64 / dpi + 22.0, txt.height() as f64 / dpi + 9.0);
-            let lx = (it.x + it.size / 2.0 - lw / 2.0).clamp(4.0, (self.win_w - lw - 4.0).max(4.0));
+            let lx = (it.x + it.size * it.wide / 2.0 - lw / 2.0).clamp(4.0, (self.win_w - lw - 4.0).max(4.0));
             self.label_at = (lx, plate_bottom - PAD - it.size - lh - 10.0, lw, lh);
         }
         if self.label_alpha > 0.01 {
