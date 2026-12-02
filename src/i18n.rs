@@ -55,6 +55,24 @@ pub fn fill(template: &str, v: &str) -> String {
     t(template).replacen("{}", v, 1)
 }
 
+/// A template with any number of `{}`, translated, then filled left to right.
+pub fn fill_all(template: &str, args: &[&str]) -> String {
+    let mut out = String::with_capacity(template.len() + 24);
+    let mut rest = t(template);
+    for v in args {
+        match rest.find("{}") {
+            Some(i) => {
+                out.push_str(&rest[..i]);
+                out.push_str(v);
+                rest = &rest[i + 2..];
+            }
+            None => break,
+        }
+    }
+    out.push_str(rest);
+    out
+}
+
 pub fn is_zh() -> bool {
     lang() == Lang::Zh
 }
@@ -548,6 +566,113 @@ fn zh(s: &str) -> Option<&'static str> {
         "days until Christmas" => "天后就是圣诞节",
         "1 day until Christmas" => "明天就是圣诞节",
         "Merry Christmas!" => "圣诞快乐！",
+        // AI usage flyout
+        "Burning" => "活跃",
+        "Idle" => "空闲",
+        "Sessions" => "会话",
+        "active now" => "活跃中",
+        "{} ago" => "{}前",
+        "Limits: {}" => "限额：{}",
+        "5-hour block  ·  {} tokens  ·  ends in {}" => "5 小时时段  ·  {} token  ·  还剩 {}",
+        "5 min" => "5 分钟",
+        "30 min" => "30 分钟",
+        "{} tok/s" => "{} tok/s",
+        "{} tok" => "{} token",
+        "{} working  ·  {} in 30 min" => "{} 个在跑  ·  30 分钟内 {} 个",
+        "{} in 30 min" => "30 分钟内 {} 个",
+        "idle {}" => "空闲 {}",
+        "+{} more" => "还有 {} 个",
+        "{} limit" => "{}限额",
+        "{} / 5 min  ·  {} / 30 min" => "{} / 5 分钟  ·  {} / 30 分钟",
+        "  ·  resets in {}" => "  ·  {} 后重置",
+        "At this pace it lasts until the reset" => "按当前速度能撑到重置",
+        "At this pace the limit is hit in {}" => "按当前速度 {} 后撞线",
+        "last 5 min  ·  30-min average {} tok/s" => "最近 5 分钟  ·  30 分钟平均 {} tok/s",
+        "peak {} tok/h" => "峰值 {} token/时",
+        "24 h ago" => "24 小时前",
+        "now" => "现在",
+        "No Claude Code or Codex logs from the last 7 days." => "最近 7 天没有 Claude Code 或 Codex 的日志。",
+        "Read from local logs. Claude Code logs no limit: turn on ClaudeUsageOAuth in config.json for its real 5-hour and weekly limits, or set ClaudeLimit5h for an estimate." => "数据来自本地日志。Claude Code 默认不记录限额：在 config.json 中开启 ClaudeUsageOAuth 可获取真实的 5 小时与每周限额，或设置 ClaudeLimit5h 得到一个估算值。",
+        "Tokens from local logs. Claude limits from Anthropic's usage endpoint (your Claude Code login), Codex limits from its own reports." => "token 数来自本地日志。Claude 限额来自 Anthropic 用量接口（使用你的 Claude Code 登录），Codex 限额来自其自身报告。",
+        "Read from local logs. Codex limits are its own server reports; Claude's percentage is estimated from ClaudeLimit5h." => "数据来自本地日志。Codex 限额来自其服务器报告；Claude 的百分比由 ClaudeLimit5h 估算。",
+        "Reading logs…" => "正在读取日志…",
+        // battery flyout
+        "No battery" => "无电池",
+        "On battery" => "使用电池",
+        "Low" => "电量低",
+        "Charging…" => "充电中…",
+        "Fully charged" => "已充满",
+        "Holding charge" => "保持电量",
+        "Estimating…" => "估算中…",
+        "{} until full" => "充满还需 {}",
+        "{} remaining" => "剩余 {}",
+        "{} h {} min" => "{} 小时 {} 分",
+        "{} min" => "{} 分钟",
+        "CPU {} W" => "CPU {} W",
+        "GPU {} W" => "GPU {} W",
+        "GPU off" => "GPU 已关闭",
+        "Rest {}{} W" => "其余 {}{} W",
+        "CPU —" => "CPU —",
+        "GPU —" => "GPU —",
+        "Rest —" => "其余 —",
+        "  ·  {}% wear" => "  ·  损耗 {}%",
+        "  ·  {} cycles" => "  ·  循环 {} 次",
+        "Total draw measured at the battery. Rest = everything besides CPU and GPU (screen, RAM, SSD, fans)." => "总功耗在电池端实测。其余 = CPU 与 GPU 之外的所有部件（屏幕、内存、硬盘、风扇）。",
+        "On the adapter nothing measures the input, so it is CPU + GPU sensors plus the rest, learned while on battery." => "接电源时没有部件测量输入功率，因此用电量 = CPU + GPU 传感器 + 其余部分（其余值在电池供电时学习得到）。",
+        "Estimated: CPU + GPU sensors plus a default for the rest. Run on battery with this open for a minute to calibrate." => "估算值：CPU + GPU 传感器加上其余部分的默认值。在电池供电时打开本面板一分钟即可校准。",
+        "Reading sensors…" => "正在读取传感器…",
+        "DC in" => "直流输入",
+        "Total draw" => "总功耗",
+        "From battery" => "电池放电",
+        "Into battery" => "充入电池",
+        "adapter" => "电源适配器",
+        "unplugged" => "未接电源",
+        "discharging" => "放电中",
+        "idle" => "空闲",
+        "measured" => "实测",
+        "estimated" => "估算",
+        // Wi-Fi errors
+        "Joining {}…" => "正在连接 {}…",
+        "{} is out of range." => "找不到 {}（超出范围）。",
+        "Couldn't join ({})." => "连接失败（{}）。",
+        "Couldn't join {} ({})." => "无法连接 {}（{}）。",
+        "Access revoked" => "访问被撤销",
+        "Wrong password" => "密码错误",
+        "Network not available" => "网络不可用",
+        "Connection timed out" => "连接超时",
+        "Unsupported authentication" => "不支持的身份验证",
+        "Connection failed" => "连接失败",
+        "No access to Wi-Fi. Allow location for desktop apps in Settings › Privacy › Location." => "无法访问 Wi-Fi。请在“设置 › 隐私和安全性 › 位置”中允许桌面应用访问位置。",
+        // menu bar dialogs and updater
+        "Restart now?" => "现在重新启动？",
+        "Shut down now?" => "现在关机？",
+        "MacDock {} is the latest version." => "MacDock {} 已是最新版本。",
+        "MacDock {} is available (you have {}).\n\nInstall it now? MacDock downloads it, checks it and restarts.\n\nYes: install and restart\nNo: open the release page" => "MacDock {} 有可用更新（当前版本 {}）。\n\n现在安装吗？MacDock 会下载并校验更新，然后重新启动。\n\n是：安装并重启\n否：打开 Release 页面",
+        "Could not check for updates: {}." => "检查更新失败：{}。",
+        "Could not install MacDock {}: {}.\n\nOpen the release page to update by hand?" => "无法安装 MacDock {}：{}。\n\n要打开 Release 页面手动更新吗？",
+        "GitHub answered {}" => "GitHub 返回 {}",
+        "GitHub answered {} for macdock.exe" => "GitHub 返回 {}（macdock.exe）",
+        "GitHub answered {} for macdock.exe.sha256" => "GitHub 返回 {}（macdock.exe.sha256）",
+        "bad answer" => "服务器响应无效",
+        "the download does not match its checksum" => "下载文件的校验和不匹配",
+        "the download is not a program" => "下载的文件不是可执行程序",
+        "could not write next to macdock.exe ({})" => "无法在 macdock.exe 旁边写入文件（{}）",
+        "could not move the running macdock.exe aside ({})" => "无法将正在运行的 macdock.exe 移到一边（{}）",
+        "could not put the new macdock.exe in place ({})" => "无法放置新的 macdock.exe（{}）",
+        "could not put the new macdock.exe in place ({}), nor the old one back ({}): rename {} to macdock.exe" => "无法放置新的 macdock.exe（{}），也无法还原旧文件（{}）：请手动将 {} 重命名为 macdock.exe",
+        // widget menu, dock and field hints
+        "Move Earlier" => "前移",
+        "Move Later" => "后移",
+        "Remove Widget" => "移除小组件",
+        "Snap: Top Left" => "吸附到左上",
+        "Snap: Top Right" => "吸附到右上",
+        "Snap: Bottom Left" => "吸附到左下",
+        "Snap: Bottom Right" => "吸附到右下",
+        "Reset Widgets Layout" => "重置小组件布局",
+        "Bluetooth & devices…" => "蓝牙和其他设备…",
+        "No wireless devices found" => "未找到无线设备",
+        "MM-DD or YYYY-MM-DD" => "月-日 或 年-月-日",
+        "e.g. Jakarta" => "例如：上海",
         _ => return None,
     })
 }
@@ -562,8 +687,15 @@ mod tests {
         assert_eq!(t("Copy"), "Salin");
         assert_eq!(t("Something new"), "Something new");
         assert_eq!(fill("Hide {}", "Chrome"), "Sembunyikan Chrome");
+        set("zh");
+        assert_eq!(t("Battery"), "电池");
+        assert_eq!(t("Something new"), "Something new");
+        assert_eq!(fill("{} ago", "3 分钟"), "3 分钟前");
+        assert_eq!(fill_all("{} working  ·  {} in 30 min", &["2", "5"]), "2 个在跑  ·  30 分钟内 5 个");
+        assert_eq!(fill_all("Rest {}{} W", &["~", "12"]), "其余 ~12 W");
         set("en");
         assert_eq!(t("Copy"), "Copy");
         assert_eq!(fill("Quit {}", "Chrome"), "Quit Chrome");
+        assert_eq!(fill_all("Rest {}{} W", &["", "12"]), "Rest 12 W");
     }
 }

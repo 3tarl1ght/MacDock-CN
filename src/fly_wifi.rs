@@ -13,7 +13,7 @@ use windows::Win32::System::Com::{CoInitializeEx, COINIT_MULTITHREADED};
 use windows::Win32::UI::WindowsAndMessaging::PostMessageW;
 
 use crate::flyout::{white, Cmd, Content, Ui, ACCENT4, WM_FLY_DATA};
-use crate::i18n::t;
+use crate::i18n::{fill, fill_all, t};
 use crate::menubar::net;
 
 // ---- shared Wi-Fi state (also used by Control Center)
@@ -126,14 +126,14 @@ pub struct WifiFly {
     born: std::time::Instant,
 }
 
-fn status_name(s: WiFiConnectionStatus) -> String {
+fn status_name(s: WiFiConnectionStatus) -> &'static str {
     match s {
-        WiFiConnectionStatus::AccessRevoked => "AccessRevoked".into(),
-        WiFiConnectionStatus::InvalidCredential => "InvalidCredential".into(),
-        WiFiConnectionStatus::NetworkNotAvailable => "NetworkNotAvailable".into(),
-        WiFiConnectionStatus::Timeout => "Timeout".into(),
-        WiFiConnectionStatus::UnsupportedAuthenticationProtocol => "UnsupportedAuthenticationProtocol".into(),
-        _ => "UnspecifiedFailure".into(),
+        WiFiConnectionStatus::AccessRevoked => t("Access revoked"),
+        WiFiConnectionStatus::InvalidCredential => t("Wrong password"),
+        WiFiConnectionStatus::NetworkNotAvailable => t("Network not available"),
+        WiFiConnectionStatus::Timeout => t("Connection timed out"),
+        WiFiConnectionStatus::UnsupportedAuthenticationProtocol => t("Unsupported authentication"),
+        _ => t("Connection failed"),
     }
 }
 
@@ -158,10 +158,10 @@ fn reload(st: &Mutex<State>, scan: bool) {
         if !on {
             s.current = None;
             s.nets.clear();
-            s.status = "Wi-Fi is off".into();
+            s.status = t("Wi-Fi is off").into();
             return;
         }
-        if s.status == "Wi-Fi is off" {
+        if s.status == t("Wi-Fi is off") {
             s.status.clear();
         }
     }
@@ -171,11 +171,11 @@ fn reload(st: &Mutex<State>, scan: bool) {
         let mut s = st.lock().unwrap();
         s.current = cur.clone();
         if wired && s.status.is_empty() {
-            s.status = "Not connected · using Ethernet".into();
+            s.status = t("Not connected · using Ethernet").into();
         }
     }
     let Some(ad) = adapter() else {
-        st.lock().unwrap().status = "No access to Wi-Fi. Allow location for desktop apps in Settings › Privacy › Location.".into();
+        st.lock().unwrap().status = t("No access to Wi-Fi. Allow location for desktop apps in Settings › Privacy › Location.").into();
         return;
     };
     if scan {
@@ -183,7 +183,7 @@ fn reload(st: &Mutex<State>, scan: bool) {
             let mut s = st.lock().unwrap();
             s.scanning = true;
             if s.nets.is_empty() && s.status.is_empty() {
-                s.status = "Searching…".into();
+                s.status = t("Searching…").into();
             }
         }
         let _ = ad.ScanAsync().and_then(|o| o.get());
@@ -212,11 +212,11 @@ fn reload(st: &Mutex<State>, scan: bool) {
     let mut nets: Vec<NetInfo> = nets.into_iter().map(|(n, _)| n).collect();
     nets.sort_by(|a, b| b.bars.cmp(&a.bars).then_with(|| a.ssid.to_lowercase().cmp(&b.ssid.to_lowercase())));
     let mut s = st.lock().unwrap();
-    if s.status == "Searching…" {
+    if s.status == t("Searching…") {
         s.status.clear();
     }
     if s.current.is_none() && nets.is_empty() && s.status.is_empty() {
-        s.status = "No networks found".into();
+        s.status = t("No networks found").into();
     }
     s.nets = nets;
 }
@@ -256,11 +256,11 @@ impl WifiFly {
     }
 
     fn join(&mut self, ssid: String, secured: bool, password: Option<String>) {
-        self.st.lock().unwrap().status = format!("Joining {ssid}…");
+        self.st.lock().unwrap().status = fill("Joining {}…", &ssid);
         self.run(move |st| {
             let Some(ad) = adapter() else { return };
             let Some(n) = find_net(&ad, &ssid) else {
-                st.lock().unwrap().status = format!("{ssid} is out of range.");
+                st.lock().unwrap().status = fill("{} is out of range.", &ssid);
                 return;
             };
             let r = match &password {
@@ -283,7 +283,7 @@ impl WifiFly {
             }
             let mut s = st.lock().unwrap();
             if password.is_some() {
-                s.status = if status == WiFiConnectionStatus::InvalidCredential { "Wrong password.".into() } else { format!("Couldn't join ({}).", status_name(status)) };
+                s.status = if status == WiFiConnectionStatus::InvalidCredential { t("Wrong password.").into() } else { fill("Couldn't join ({}).", status_name(status)) };
             } else if secured
                 && [WiFiConnectionStatus::InvalidCredential, WiFiConnectionStatus::UnspecifiedFailure, WiFiConnectionStatus::AccessRevoked].contains(&status)
             {
@@ -291,7 +291,7 @@ impl WifiFly {
                 s.status.clear();
                 s.expanded = Some(ssid.clone());
             } else {
-                s.status = format!("Couldn't join {ssid} ({}).", status_name(status));
+                s.status = fill_all("Couldn't join {} ({}).", &[&ssid, status_name(status)]);
             }
         });
     }
@@ -341,7 +341,7 @@ impl Content for WifiFly {
                 {
                     let mut s = self.st.lock().unwrap();
                     s.on = on;
-                    s.status = if on { "Turning on…".into() } else { String::new() };
+                    s.status = if on { t("Turning on…").into() } else { String::new() };
                 }
                 self.run(move |st| {
                     set_on(on);

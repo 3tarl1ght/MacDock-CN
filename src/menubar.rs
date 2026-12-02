@@ -907,12 +907,12 @@ impl MenuBar {
                 let _ = SetSuspendState(false, false, false);
             },
             Do::Restart => {
-                if confirm(self.hwnd, "Restart now?") {
+                if confirm(self.hwnd, crate::i18n::t("Restart now?")) {
                     shell::run_hidden("shutdown.exe", "/r /t 0");
                 }
             }
             Do::ShutDown => {
-                if confirm(self.hwnd, "Shut down now?") {
+                if confirm(self.hwnd, crate::i18n::t("Shut down now?")) {
                     shell::run_hidden("shutdown.exe", "/s /t 0");
                 }
             }
@@ -949,8 +949,8 @@ impl MenuBar {
                         self.update = true;
                         return self.offer_update(&v, &url);
                     }
-                    Ok(None) => inform(self.hwnd, &format!("MacDock {cur} is the latest version.")),
-                    Err(e) => inform(self.hwnd, &format!("Could not check for updates: {e}.")),
+                    Ok(None) => inform(self.hwnd, &crate::i18n::fill("MacDock {} is the latest version.", cur)),
+                    Err(e) => inform(self.hwnd, &crate::i18n::fill("Could not check for updates: {}.", &e.to_string())),
                 }
                 self.update = crate::update::available().is_some();
                 self.dirty = true;
@@ -964,12 +964,10 @@ impl MenuBar {
     /// "Install and restart" (the exe is swapped in place, see update::install), or the release page.
     fn offer_update(&mut self, v: &str, url: &str) -> Option<BarAct> {
         let cur = crate::update::CURRENT;
-        let q = format!("MacDock {v} is available (you have {cur}).
-
-Install it now? MacDock downloads it, checks it and restarts.
-
-Yes: install and restart
-No: open the release page");
+        let q = crate::i18n::fill_all(
+            "MacDock {} is available (you have {}).\n\nInstall it now? MacDock downloads it, checks it and restarts.\n\nYes: install and restart\nNo: open the release page",
+            &[v, cur],
+        );
         let t = shell::wide(&q);
         let answer = unsafe { MessageBoxW(self.hwnd, windows::core::PCWSTR(t.as_ptr()), w!("MacDock"), MB_YESNOCANCEL | MB_ICONQUESTION | MB_TOPMOST) };
         if answer == IDNO {
@@ -997,9 +995,7 @@ No: open the release page");
         match crate::update::take_install()? {
             Ok(_) => Some(BarAct::Restart),
             Err((v, url, e)) => {
-                if confirm(self.hwnd, &format!("Could not install MacDock {v}: {e}.
-
-Open the release page to update by hand?")) {
+                if confirm(self.hwnd, &crate::i18n::fill_all("Could not install MacDock {}: {}.\n\nOpen the release page to update by hand?", &[&v.to_string(), &e.to_string()])) {
                     shell::launch(&url);
                 }
                 None
