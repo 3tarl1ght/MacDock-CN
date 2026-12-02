@@ -867,7 +867,11 @@ impl Dock {
             let icon = self.app_icon(&key, spec, it.exe.as_deref());
             (name, icon)
         });
-        self.icons.insert(key, (name.clone(), icon.clone()));
+        // a failed fetch is not cached: the shell may not be ready yet, or the app gets installed later, and
+        // refresh() retries a pin that still has no icon
+        if icon.is_some() {
+            self.icons.insert(key, (name.clone(), icon.clone()));
+        }
         it.name = name;
         it.icon = icon;
         it
@@ -905,6 +909,14 @@ impl Dock {
                 continue;
             }
             let mut it = old.remove(&key).unwrap_or_else(|| self.pinned_item(&spec));
+            // a pin whose icon could not be read yet (the shell was not ready, the app was installed later)
+            // is retried, so an empty slot heals instead of staying empty until the next restart
+            if it.icon.is_none() {
+                let retried = self.pinned_item(&spec);
+                if retried.icon.is_some() {
+                    it = retried;
+                }
+            }
             it.wins.clear();
             next.push(it);
         }

@@ -186,6 +186,13 @@ pub fn icon(parsing: &str, max_px: u32) -> Option<Pixmap> {
     }
 }
 
+/// Whether a pinned key resolves to something this machine can open, judged by fetching its icon (which is what
+/// the dock would draw). Used when seeding the default dock: a stock pin for an app that is not installed here
+/// would only ever show as a blank tile.
+pub fn pinned_exists(spec: &str) -> bool {
+    spec.eq_ignore_ascii_case(crate::config::APPS_ITEM) || icon(spec, 32).is_some()
+}
+
 /// For packaged apps the shell's icon location is a logo PNG, e.g. `...\Images\Square44x44Logo.png-100`.
 unsafe fn package_logo(item: &IShellItem, max_px: u32) -> Option<Pixmap> {
     let x: IExtractIconW = item.BindToHandler(None, &BHID_SFUIObject).ok()?;

@@ -11,6 +11,9 @@ Each release on GitHub uses its section from this file as its notes.
   switcher off, following the rest of the stock macOS look.
 
 ### Fixed
+- A fresh install seeded the dock with pins for apps the machine does not have (Discord on a PC without it),
+  which showed up as blank slots. The first-run dock now keeps only the stock pins this machine can open, and an
+  icon that could not be read yet is retried on the next refresh instead of staying blank until a restart.
 - A dock icon whose artwork is white-only (the variant a packaged app ships for the dark taskbar, e.g. Codex's
   `Square44x44Logo.targetsize-256_altform-unplated.png`) was drawn white on the near-white tile and lost all its
   contrast. Such icons now get a dark plate; colourful and dark icons keep the pale tinted one.

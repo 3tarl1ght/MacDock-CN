@@ -171,6 +171,21 @@ impl Default for Config {
     }
 }
 
+impl Config {
+    /// The dock a machine that has never run MacDock gets: the stock pins it can actually open. Without this a
+    /// fresh install opened with blank tiles for Chrome, Outlook, Windows Terminal, VS Code and Discord on a PC
+    /// that has none of them.
+    pub fn fresh() -> Config {
+        Self::fresh_with(crate::shell::pinned_exists)
+    }
+
+    fn fresh_with(keep: impl Fn(&str) -> bool) -> Config {
+        let mut c = Config::default();
+        c.pinned.retain(|p| keep(p));
+        c
+    }
+}
+
 /// Write config.json through a temporary file and a rename, so a crash or power cut mid-write never leaves a
 /// half-written file (which the next start would read as no config at all).
 fn write_atomic(s: &str) {
@@ -184,7 +199,7 @@ fn write_atomic(s: &str) {
 impl Config {
     pub fn load() -> Config {
         let Some(c) = Self::from_value(std::fs::read_to_string(path()).ok().and_then(|s| serde_json::from_str::<Value>(s.trim_start_matches('\u{feff}')).ok())) else {
-            let mut c = Config::default();
+            let mut c = Config::fresh();
             c.extra.insert("AppsInDock".into(), Value::Bool(true));
             c.save();
             return c;
@@ -362,6 +377,15 @@ pub fn save_key(key: &str, value: Value) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn fresh_dock_keeps_only_installed_pins() {
+        let none = Config::fresh_with(|_| false);
+        assert!(none.pinned.is_empty());
+        let all = Config::fresh_with(|_| true);
+        assert_eq!(all.pinned.len(), Config::default().pinned.len());
+        assert_eq!(all.pinned[1], APPS_ITEM);
+    }
 
     #[test]
     fn secondary_docks_default_true_and_round_trip() {
