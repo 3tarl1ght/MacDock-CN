@@ -1,0 +1,62 @@
+# 每周一 03:00 UTC 拉一次上游 GodrezJr2/MacDock，合并进 upstream-sync 分支并开 PR。
+# 上游改动和本仓库的中文化撞车时，这个任务会失败，按 README「跟随上游更新」在本地手动合并。
+name: Upstream Sync
+
+on:
+  schedule:
+    - cron: "0 3 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+
+      - name: Merge upstream master
+        env:
+          UPSTREAM_REPO: GodrezJr2/MacDock
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git remote add upstream "https://github.com/${UPSTREAM_REPO}.git"
+          git fetch --no-tags upstream master
+
+          if git merge-base --is-ancestor upstream/master HEAD; then
+            echo "已包含上游最新提交，无需同步。"
+            echo "SYNCED=0" >> "$GITHUB_ENV"
+            exit 0
+          fi
+
+          git checkout -B upstream-sync
+          if git merge --no-edit upstream/master; then
+            echo "SYNCED=1" >> "$GITHUB_ENV"
+          else
+            git merge --abort
+            echo "::error::上游改动与本仓库冲突：请在本地运行 tools/sync-upstream.ps1 手动合并。"
+            exit 1
+          fi
+
+      - name: Open pull request
+        if: env.SYNCED == '1'
+        uses: peter-evans/create-pull-request@v7
+        with:
+          branch: upstream-sync
+          base: master
+          title: "chore: 同步上游 MacDock"
+          commit-message: "chore: 同步上游 MacDock"
+          body: |
+            自动从 [GodrezJr2/MacDock](https://github.com/GodrezJr2/MacDock) 合并上游 `master`。
+
+            合并前请检查：
+            - `Cargo.toml` / `CHANGELOG.md` 的版本号是否改成 `<上游版本>-cn<N>`
+            - `src/update.rs` 的更新源是否仍是 `3tarl1ght/macdock-chinese`
+            - 上游新增的界面字符串是否已补中文（`src/i18n.rs`）
+            - `cargo build --release` 能过

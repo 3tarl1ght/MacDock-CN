@@ -51,5 +51,5 @@ jobs:
           ./tools/release-notes.ps1 $tag | Set-Content -Encoding utf8 notes.md
           gh release create $tag `
             target\release\macdock.exe target\release\macdock.exe.sha256 `
-            --title "MacDock $($tag.TrimStart('v'))" `
+            --title "MacDock 中文版 $($tag.TrimStart('v'))" `
             --notes-file notes.md

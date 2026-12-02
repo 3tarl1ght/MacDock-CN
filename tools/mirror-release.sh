@@ -8,9 +8,10 @@
 set -euo pipefail
 
 tag="${1:?usage: mirror-release.sh <tag>}"
-gh_repo="GodrezJr2/MacDock"
+# 镜像的是本仓库自己编译的 Release，不是上游
+gh_repo="3tarl1ght/macdock-chinese"
 gitea="${GITEA_URL:-http://127.0.0.1:3030}"
-gitea_repo="${GITEA_REPO:-jay/MacDock}"
+gitea_repo="${GITEA_REPO:-jay/macdock-chinese}"
 token="${GITEA_TOKEN:-$(cat ~/.gitea_token)}"
 auth=(-H "Authorization: token $token")
 

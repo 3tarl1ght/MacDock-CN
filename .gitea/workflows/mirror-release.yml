@@ -13,5 +13,5 @@ jobs:
     steps:
       - name: Mirror the GitHub release
         run: |
-          git_url="http://127.0.0.1:3030/jay/MacDock/raw/tag/${GITHUB_REF_NAME}/tools/mirror-release.sh"
+          git_url="http://127.0.0.1:3030/jay/macdock-chinese/raw/tag/${GITHUB_REF_NAME}/tools/mirror-release.sh"
           curl -fsSL -H "Authorization: token $(cat ~/.gitea_token)" "$git_url" | bash -s -- "${GITHUB_REF_NAME}"

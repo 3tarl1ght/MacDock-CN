@@ -21,7 +21,8 @@ $compare = $lines | Where-Object { $_.StartsWith("[$Version]: ") } | ForEach-Obj
 
 $out = @($text, '')
 if ($compare) { $out += "**Full diff:** $compare", '' }
-$out += '## Install / update', '',
-    'Quit MacDock (Windows-logo menu > Quit MacDock), replace `macdock.exe` with the one below and start it again. Check the download with `macdock.exe.sha256`.'
+$out += '## 安装 / 更新', '',
+    '先退出 MacDock（菜单栏 Windows 标志 →「退出 MacDock」），用下面的 `macdock.exe` 替换旧的同名文件后重新启动。' +
+    '可用 `macdock.exe.sha256` 校验下载。本安装包由本仓库 GitHub Actions 自行编译。
 if ($refs) { $out += '', ($refs -join "`n") }
 $out -join "`n"
