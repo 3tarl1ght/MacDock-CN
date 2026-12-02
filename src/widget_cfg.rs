@@ -117,8 +117,8 @@ impl Tile {
     }
 }
 
-pub const GLASSES: [&str; 4] = ["frosted", "clear", "dark", "tinted"];
-pub const GLASS_NAMES: [&str; 4] = ["Frosted", "Clear", "Dark", "Tinted"];
+pub const GLASSES: [&str; 5] = ["frosted", "clear", "dark", "tinted", "vivid"];
+pub const GLASS_NAMES: [&str; 5] = ["Frosted", "Clear", "Dark", "Tinted", "Vivid"];
 pub const POSITIONS: [&str; 4] = ["top-left", "top-right", "bottom-left", "bottom-right"];
 pub const SCALE: (f32, f32) = (0.7, 1.4);
 

@@ -139,6 +139,7 @@ fn id(s: &str) -> Option<&'static str> {
         "Freezing Rain" => "Hujan beku",
         "Light Showers" => "Hujan lokal ringan",
         "Heavy Showers" => "Hujan lokal lebat",
+        "Vivid" => "Cerah",
         // launchpad
         "Search" => "Cari",
         "Loading apps…" => "Memuat app…",

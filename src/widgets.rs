@@ -621,8 +621,14 @@ impl Widgets {
     fn draw_all(&mut self, d: &Data) -> Option<Pixmap> {
         let mut pm = self.glass.clone()?;
         self.spots.clear();
+        let vivid = self.cfg.glass == "vivid";
         for i in 0..self.cfg.tiles.len() {
             let r = self.rects[i];
+            if vivid && self.cfg.tiles[i].kind != "weather" {
+                // Vivid: every tile is a card of its own colour (weather picks the sky's)
+                let (c0, c1) = Self::vivid_ends(self.cfg.tiles[i].color());
+                let _ = self.scene_card(&mut pm, r, c0, c1);
+            }
             match self.cfg.tiles[i].kind.as_str() {
                 "clock" => self.draw_clock(&mut pm, i, r, d),
                 "digital_clock" => self.draw_digital(&mut pm, i, r, d),
@@ -655,8 +661,20 @@ impl Widgets {
         r.2 > r.3 * 1.5
     }
 
+    /// The tile's accent for text and marks; white on a Vivid card, which is that colour already.
     fn accent(&self, i: usize) -> Rgb {
-        self.cfg.tiles[i].color()
+        if self.cfg.glass == "vivid" {
+            WHITE
+        } else {
+            self.cfg.tiles[i].color()
+        }
+    }
+
+    /// A Vivid card's two gradient ends for a tile colour, darker for light colours so white type reads.
+    fn vivid_ends(c: Rgb) -> (Rgb, Rgb) {
+        let lum = (0.2126 * c.0 as f32 + 0.7152 * c.1 as f32 + 0.0722 * c.2 as f32) / 255.0;
+        let k = if lum > 0.55 { -0.3 } else { 0.0 };
+        (Self::shade(c, if k < 0.0 { k * 0.5 } else { 0.16 }), Self::shade(c, -0.45 + k * 0.5))
     }
 
     fn draw_clock(&mut self, pm: &mut Pixmap, i: usize, r: (f32, f32, f32, f32), d: &Data) {
@@ -1148,6 +1166,12 @@ impl Widgets {
         Some(body)
     }
 
+    /// `c` lighter (k > 0, towards white) or darker (k < 0, towards black).
+    fn shade(c: Rgb, k: f32) -> Rgb {
+        let f = |v: u8| if k >= 0.0 { v as f32 + (255.0 - v as f32) * k } else { v as f32 * (1.0 + k) };
+        (f(c.0).round() as u8, f(c.1).round() as u8, f(c.2).round() as u8)
+    }
+
     /// The sky for a weather code: (top-left, bottom-right, light colour).
     fn sky(pic: u8, day: bool) -> (Rgb, Rgb, Rgb) {
         match (pic, day) {
@@ -1300,7 +1324,8 @@ impl Widgets {
         };
         let (cond, pic) = widget_data::describe(wx.code);
         let (c0, c1, light) = Self::sky(pic, wx.day);
-        let Some(body) = self.scene_card(pm, r, c0, c1) else { return };
+        let body = if self.cfg.glass == "vivid" { self.scene_card(pm, r, c0, c1) } else { gfx::rrect(x, y, w, h, RADIUS * u) };
+        let Some(body) = body else { return };
         let deg = |v: f64| if v.is_nan() { "–".to_string() } else { format!("{:.0}°", v) };
         let hl = format!("H:{}  L:{}", deg(wx.hi), deg(wx.lo));
         // what comes next, so a drizzle icon at 32° explains itself: "Rain likely at 17:00"
@@ -1756,6 +1781,7 @@ mod tests {
         shot("small", ["clock", "digital_clock", "date", "month", "battery", "system", "countdown", "now_playing", "ai_usage", "notes", "tasks", "weather"].iter().map(|k| tile(k, Small)).collect(), 4, "frosted");
         shot("wide", ["clock", "digital_clock", "date", "battery", "system", "countdown", "now_playing", "ai_usage", "notes", "tasks", "weather", "month"].iter().map(|k| tile(k, Wide)).collect(), 4, "clear");
         shot("large", ["date", "month", "now_playing", "tasks", "notes", "ai_usage", "weather", "countdown"].iter().map(|k| tile(k, Large)).collect(), 4, "dark");
+        shot("vivid", ["clock", "digital_clock", "date", "month", "battery", "system", "countdown", "now_playing", "ai_usage", "notes", "tasks", "weather"].iter().map(|k| tile(k, Small)).collect(), 4, "vivid");
         shot("tinted", vec![tile("clock", Small), tile("countdown", Wide), tile("weather", Small), tile("tasks", Large), tile("notes", Wide)], 3, "tinted");
     }
 }
