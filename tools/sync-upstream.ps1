@@ -1,4 +1,4 @@
-# 从上游 GodrezJr2/MacDock 增量拉取并合并到当前分支，冲突时停下并提示要处理哪几个文件。
+﻿# 从上游 GodrezJr2/MacDock 增量拉取并合并到当前分支，冲突时停下并提示要处理哪几个文件。
 #   pwsh tools/sync-upstream.ps1           # 合并上游 master 到当前分支
 #   pwsh tools/sync-upstream.ps1 -Check    # 只看上游有哪些新提交，不动工作区
 #   pwsh tools/sync-upstream.ps1 -Rebase   # 想保持线性历史时用 rebase（冲突会更多）
