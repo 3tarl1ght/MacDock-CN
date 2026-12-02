@@ -1,10 +1,10 @@
 [package]
 name = "macdock"
-version = "0.6.1"
+version = "0.6.2-cn1"
 edition = "2021"
-description = "A macOS-style dock and menu bar for Windows 11"
+description = "macOS 风格的 Windows 11 程序坞与菜单栏（MacDock 简体中文分支）"
 license = "MIT"
-repository = "https://github.com/GodrezJr2/MacDock"
+repository = "https://github.com/3tarl1ght/macdock-chinese"
 
 [dependencies]
 tiny-skia = { version = "0.11", default-features = false, features = ["std", "simd"] }

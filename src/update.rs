@@ -6,7 +6,12 @@
 use std::sync::Mutex;
 use std::time::Duration;
 
-const REPO: &str = "GodrezJr2/MacDock";
+/// The GitHub repository the update check asks for releases. This fork builds and publishes its own, so it points
+/// here and never at upstream; another build can override it with `MACDOCK_UPDATE_REPO=owner/name`.
+const REPO: &str = match option_env!("MACDOCK_UPDATE_REPO") {
+    Some(repo) => repo,
+    None => "3tarl1ght/macdock-chinese",
+};
 pub const CURRENT: &str = env!("CARGO_PKG_VERSION");
 
 pub struct Release {
@@ -225,10 +230,10 @@ mod tests {
     #[test]
     #[ignore]
     fn live_download() {
-        let (_, body) = crate::claude_oauth::get("api.github.com", "/repos/GodrezJr2/MacDock/releases/latest", "Accept: application/vnd.github+json\r\nUser-Agent: MacDock\r\n").unwrap();
+        let (_, body) = crate::claude_oauth::get("api.github.com", &format!("/repos/{}/releases/latest", super::REPO), "Accept: application/vnd.github+json\r\nUser-Agent: MacDock\r\n").unwrap();
         let v: serde_json::Value = serde_json::from_str(&body).unwrap();
         let tag = v["tag_name"].as_str().unwrap().to_string();
-        let base = format!("/GodrezJr2/MacDock/releases/download/{tag}");
+        let base = format!("/{}/releases/download/{tag}", super::REPO);
         let (st, bin) = crate::claude_oauth::get_bytes("github.com", &format!("{base}/macdock.exe"), super::UA, 64 << 20).unwrap();
         let (_, sum) = crate::claude_oauth::get_bytes("github.com", &format!("{base}/macdock.exe.sha256"), super::UA, 4096).unwrap();
         println!("{tag}: {st}, {} bytes", bin.len());
