@@ -6,6 +6,11 @@ Each release on GitHub uses its section from this file as its notes.
 
 ## [Unreleased]
 
+### Fixed
+- A dock icon whose artwork is white-only (the variant a packaged app ships for the dark taskbar, e.g. Codex's
+  `Square44x44Logo.targetsize-256_altform-unplated.png`) was drawn white on the near-white tile and lost all its
+  contrast. Such icons now get a dark plate; colourful and dark icons keep the pale tinted one.
+
 ## [0.6.1] - 2026-12-02
 
 ### Added

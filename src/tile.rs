@@ -67,6 +67,9 @@ pub fn make(src: &Pixmap, out: u32) -> Option<Pixmap> {
     // a rounded square covers ~86-95% of its box (more with tighter corners), a circle 78.5%
     let is_tile = square && fill > 0.84;
     let tint = dominant(data, w, (l, t, r, btm));
+    // how bright the icon's own pixels are: a white-only logo (the art a dark taskbar gets) cannot sit on the
+    // pale card, it would be white on white
+    let ink = ink_level(data, w, (l, t, r, btm));
 
     let k = out as f32 / CANVAS;
     let base = Transform::from_scale(k, k);
@@ -102,9 +105,15 @@ pub fn make(src: &Pixmap, out: u32) -> Option<Pixmap> {
         let mix = |c: (f32, f32, f32), k: f32| Color::from_rgba8(
             (255.0 - (255.0 - c.0) * k) as u8, (255.0 - (255.0 - c.1) * k) as u8, (255.0 - (255.0 - c.2) * k) as u8, 255,
         );
-        let (top, bottom) = match tint {
-            Some(c) => (mix(c, 0.10), mix(c, 0.26)),
-            None => (Color::from_rgba8(255, 255, 255, 255), Color::from_rgba8(0xEC, 0xE7, 0xE6, 255)),
+        let (top, bottom) = if ink > 0.82 {
+            // white-only glyphs (Codex, any "light" variant a packaged app ships for the dark taskbar) get a
+            // dark plate instead of vanishing on the pale one, the way macOS frames monochrome marks
+            (Color::from_rgba8(0x3B, 0x3A, 0x3F, 255), Color::from_rgba8(0x1B, 0x1A, 0x1E, 255))
+        } else {
+            match tint {
+                Some(c) => (mix(c, 0.10), mix(c, 0.26)),
+                None => (Color::from_rgba8(255, 255, 255, 255), Color::from_rgba8(0xEC, 0xE7, 0xE6, 255)),
+            }
         };
         paint.shader = LinearGradient::new(
             Point::from_xy(0.0, ty), Point::from_xy(0.0, ty + BODY),
@@ -158,6 +167,24 @@ fn dominant(data: &[u8], w: usize, (l, t, r, b): (usize, usize, usize, usize)) -
     }
     let n = best.0 as f32;
     Some((best.1 / n, best.2 / n, best.3 / n))
+}
+
+/// Mean luminance (0..1) of the icon's solid pixels (BT.709 on its premultiplied BGRA):
+/// 1.0 for a white-only logo, low for a dark one.
+fn ink_level(data: &[u8], w: usize, (l, t, r, b): (usize, usize, usize, usize)) -> f32 {
+    let (mut sum, mut n) = (0f64, 0u32);
+    for y in (t..=b).step_by(2) {
+        for x in (l..=r).step_by(2) {
+            let i = (y * w + x) * 4;
+            if data[i + 3] < 200 {
+                continue;
+            }
+            let (bb, gg, rr) = (data[i] as f64, data[i + 1] as f64, data[i + 2] as f64);
+            sum += (0.0722 * bb + 0.7152 * gg + 0.2126 * rr) / 255.0;
+            n += 1;
+        }
+    }
+    if n == 0 { 0.0 } else { (sum / n as f64) as f32 }
 }
 
 /// A user-picked icon: trimmed to its visible pixels and fitted into the tile's box, no plate or mask
