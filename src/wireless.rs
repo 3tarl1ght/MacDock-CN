@@ -795,6 +795,19 @@ fn paint(c: Rgb, a: u8) -> Paint<'static> {
     p
 }
 
+/// The ring's colour: green, orange at 20% or less, red at 10% or less; grey while asleep.
+pub fn level_rgb(d: &Device) -> (Rgb, u8) {
+    if d.asleep {
+        ((0xFF, 0xFF, 0xFF), 0x8C)
+    } else if d.charging || d.level > 20 {
+        ((0x30, 0xD1, 0x58), 0xFF)
+    } else if d.level > 10 {
+        ((0xFF, 0x9F, 0x0A), 0xFF)
+    } else {
+        ((0xFF, 0x45, 0x3A), 0xFF)
+    }
+}
+
 fn arc(pm: &mut Pixmap, cx: f32, cy: f32, r: f32, from: f32, to: f32, width: f32, p: &Paint) {
     let steps = (((to - from).abs() / std::f32::consts::TAU) * 96.0).ceil().max(2.0) as i32;
     let mut pb = PathBuilder::new();
@@ -828,12 +841,10 @@ pub fn card_wide(devs: &[Device]) -> f64 {
 }
 
 const PAD_K: f32 = 0.16; // side padding, in heights
-const RING_K: f32 = 0.62; // ring diameter
-const GAP_K: f32 = 0.1; // ring to number
+const RING_K: f32 = 0.66; // ring diameter
+const GAP_K: f32 = 0.09; // ring to number
 const SEP_K: f32 = 0.22; // between devices
-const NUM_K: f32 = 0.46; // number size, light like a weather temperature
-const NUM_W: i32 = 300;
-const UNIT_K: f32 = 0.2; // the % after it, small and raised
+const NUM_K: f32 = 0.31; // number size
 
 /// Width of each device's segment (ring, then the number when there is one), separators included.
 fn segments(s: f32, devs: &[Device]) -> Vec<f32> {
@@ -847,9 +858,8 @@ fn segments(s: f32, devs: &[Device]) -> Vec<f32> {
         .map(|(i, d)| {
             let mut w = s * RING_K;
             if d.known {
-                let t = d.level.to_string();
-                w += s * GAP_K + gfx::measure(&t, text_px(&t, s * NUM_K, NUM_W)).0 as f32 + s * 0.015;
-                w += gfx::measure("%", text_px("%", s * UNIT_K, 500)).0 as f32;
+                let t = pct_text(d);
+                w += s * GAP_K + gfx::measure(&t, text_px(&t, s * NUM_K, 700)).0 as f32;
             }
             if i + 1 < shown.len() {
                 w += s * SEP_K;
@@ -874,7 +884,7 @@ fn label_at(pm: &mut Pixmap, s: &str, px: f32, weight: i32, a: u8, x: f32, cy: f
     let x = if anchor == 2 { x - w } else { x };
     let y = cy - t.height() as f32 / 2.0;
     if let Some(sh) = sh {
-        let p = PixmapPaint { opacity: a as f32 / 255.0 * 0.3, ..Default::default() };
+        let p = PixmapPaint { opacity: a as f32 / 255.0 * 0.35, ..Default::default() };
         pm.draw_pixmap(x.round() as i32, (y + (px / 14.0).max(1.0)).round() as i32, sh.as_ref(), &p, Transform::identity(), None);
     }
     let p = PixmapPaint { opacity: a as f32 / 255.0, ..Default::default() };
@@ -882,101 +892,44 @@ fn label_at(pm: &mut Pixmap, s: &str, px: f32, weight: i32, a: u8, x: f32, cy: f
     w
 }
 
-/// The card's colour says how the batteries are, the way a weather card says the sky: sky blue when all is
-/// well, amber when one is at 20% or less, red at 10% or less, slate when everything sleeps. (top-left, bottom-right)
-fn card_tone(devs: &[Device]) -> (Rgb, Rgb) {
-    let awake: Vec<&Device> = devs.iter().filter(|d| !d.asleep && d.known && !d.charging).collect();
-    let low = awake.iter().map(|d| d.level).min().unwrap_or(100);
-    if !devs.is_empty() && devs.iter().all(|d| d.asleep) {
-        ((0x7A, 0x84, 0x96), (0x46, 0x4E, 0x5E))
-    } else if low <= 10 {
-        ((0xFF, 0x7A, 0x6B), (0xD8, 0x34, 0x3A))
-    } else if low <= 20 {
-        ((0xFF, 0xB8, 0x4D), (0xF0, 0x6A, 0x22))
-    } else {
-        ((0x62, 0xB0, 0xF8), (0x2A, 0x6C, 0xDE))
-    }
+fn pct_text(d: &Device) -> String {
+    if d.known { format!("{}%", d.level) } else { "–".into() }
 }
 
-/// The Batteries dock widget, `px` tall: a solid colour card like a weather widget (taking the look of
-/// lumabar.xyz's Weather Status: a bright gradient, a soft light in the top corner, white type, light big numerals).
-/// No names: per device a white ring (the level) around the device's glyph, then the percentage. A device that is
-/// connected but tells no level (an XInput dongle) shows just its ring.
+/// The Batteries dock widget, `px` tall, in MacDock's own Liquid Glass: a light frosted chip with a top-lit rim.
+/// No names, only what a glance needs: per device a ring in the level's colour around the device's glyph, then
+/// the percentage. A device that is connected but tells no level (an XInput dongle) shows just its ring.
 pub fn card(px: u32, devs: &[Device]) -> Option<Pixmap> {
     let s = px as f32;
     let segs = segments(s, devs);
     let wf = (segs.iter().sum::<f32>() + s * PAD_K * 2.0).ceil();
     let mut pm = Pixmap::new(wf as u32, px)?;
-    let inset = s * 0.03;
-    let (bw, bh) = (wf - 2.0 * inset, s - 2.0 * inset);
-    let body = gfx::rrect(inset, inset, bw, bh, s * 0.25)?;
-    let (c0, c1) = card_tone(devs);
-    let mut fill = Paint::default();
-    fill.anti_alias = true;
-    fill.shader = LinearGradient::new(
-        Point::from_xy(inset, inset),
-        Point::from_xy(inset + bw * 0.55, inset + bh * 1.4),
-        vec![GradientStop::new(0.0, col(c0, 0xFF)), GradientStop::new(1.0, col(c1, 0xFF))],
+    let inset = s * 0.02;
+    let body = gfx::rrect(inset, inset, wf - 2.0 * inset, s - 2.0 * inset, s * 0.26)?;
+    pm.fill_path(&body, &paint((0x10, 0x14, 0x1C), 0x26), FillRule::Winding, Transform::identity(), None);
+    let mut veil = Paint::default();
+    veil.anti_alias = true;
+    veil.shader = LinearGradient::new(
+        Point::from_xy(0.0, 0.0),
+        Point::from_xy(0.0, s),
+        vec![GradientStop::new(0.0, col((255, 255, 255), 0x5A)), GradientStop::new(0.55, col((255, 255, 255), 0x26)), GradientStop::new(1.0, col((255, 255, 255), 0x34))],
         SpreadMode::Pad,
         Transform::identity(),
     )?;
-    pm.fill_path(&body, &fill, FillRule::Winding, Transform::identity(), None);
-    // a soft light in the top-left corner
-    let mut glow = Paint::default();
-    glow.anti_alias = true;
-    glow.shader = tiny_skia::RadialGradient::new(
-        Point::from_xy(inset + s * 0.3, inset),
-        Point::from_xy(inset + s * 0.3, inset),
-        s * 1.1,
-        vec![GradientStop::new(0.0, col((255, 255, 255), 0x4C)), GradientStop::new(1.0, col((255, 255, 255), 0x00))],
-        SpreadMode::Pad,
-        Transform::identity(),
-    )?;
-    pm.fill_path(&body, &glow, FillRule::Winding, Transform::identity(), None);
-    let mut clip = tiny_skia::Mask::new(wf as u32, px)?;
-    clip.fill_path(&body, FillRule::Winding, true, Transform::identity());
-    // light pooling in the far corner, in the card's own lighter tone, like sun behind the weather card's cloud
-    let mut pool = Paint::default();
-    pool.anti_alias = true;
-    pool.shader = tiny_skia::RadialGradient::new(
-        Point::from_xy(wf - s * 0.15, s * 1.05),
-        Point::from_xy(wf - s * 0.15, s * 1.05),
-        s * 1.3,
-        vec![GradientStop::new(0.0, col(c0, 0xC0)), GradientStop::new(0.5, col(c0, 0x40)), GradientStop::new(1.0, col(c0, 0x00))],
-        SpreadMode::Pad,
-        Transform::identity(),
-    )?;
-    pm.fill_path(&body, &pool, FillRule::Winding, Transform::identity(), None);
-    // gloss: the top half catches the light, the bottom edge sinks into shade
-    let mut gloss = Paint::default();
-    gloss.anti_alias = true;
-    gloss.shader = LinearGradient::new(
-        Point::from_xy(0.0, inset),
-        Point::from_xy(0.0, s - inset),
-        vec![
-            GradientStop::new(0.0, col((255, 255, 255), 0x38)),
-            GradientStop::new(0.45, col((255, 255, 255), 0x08)),
-            GradientStop::new(0.5, col((255, 255, 255), 0x00)),
-            GradientStop::new(0.82, col((0, 0, 0), 0x00)),
-            GradientStop::new(1.0, col((0, 0, 0), 0x2E)),
-        ],
-        SpreadMode::Pad,
-        Transform::identity(),
-    )?;
-    pm.fill_path(&body, &gloss, FillRule::Winding, Transform::identity(), None);
+    pm.fill_path(&body, &veil, FillRule::Winding, Transform::identity(), None);
     let mut rim = Paint::default();
     rim.anti_alias = true;
     rim.shader = LinearGradient::new(
         Point::from_xy(0.0, 0.0),
         Point::from_xy(0.0, s),
-        vec![GradientStop::new(0.0, col((255, 255, 255), 0x80)), GradientStop::new(0.5, col((255, 255, 255), 0x18)), GradientStop::new(1.0, col((0, 0, 0), 0x30))],
+        vec![GradientStop::new(0.0, col((255, 255, 255), 0xE0)), GradientStop::new(0.4, col((255, 255, 255), 0x30)), GradientStop::new(1.0, col((255, 255, 255), 0x70))],
         SpreadMode::Pad,
         Transform::identity(),
     )?;
-    pm.stroke_path(&body, &rim, &Stroke { width: (s / 56.0).max(1.0), ..Default::default() }, Transform::identity(), None);
+    pm.stroke_path(&body, &rim, &Stroke { width: (s / 48.0).max(1.0), ..Default::default() }, Transform::identity(), None);
 
     if devs.is_empty() {
-        glyph(&mut pm, '\u{E83F}', s * 0.42, (255, 255, 255), 0xE8, wf / 2.0, s / 2.0);
+        glyph(&mut pm, '\u{E83F}', s * 0.42, (255, 255, 255), 0xD0, wf / 2.0, s / 2.0);
         return Some(pm);
     }
     let cy = s / 2.0;
@@ -984,40 +937,30 @@ pub fn card(px: u32, devs: &[Device]) -> Option<Pixmap> {
     let n = segs.len();
     for (i, d) in devs.iter().take(4).enumerate() {
         let rr = s * RING_K / 2.0;
-        let w = rr * 0.19;
+        let w = rr * 0.2;
         let r = rr - w / 2.0;
         let cx = x + rr;
-        let a: u8 = if d.asleep { 0xA0 } else { 0xFF };
+        let a = if d.asleep { 0x98 } else { 0xFF };
         let track = PathBuilder::from_circle(cx, cy, r)?;
-        pm.stroke_path(&track, &paint((255, 255, 255), if d.known { 0x48 } else { 0x99 }), &Stroke { width: w, ..Default::default() }, Transform::identity(), None);
+        pm.stroke_path(&track, &paint((255, 255, 255), if d.known { 0x48 } else { 0x90 }), &Stroke { width: w, ..Default::default() }, Transform::identity(), None);
         let v = if d.known { (d.level as f32 / 100.0).clamp(0.0, 1.0) } else { 0.0 };
         if v > 0.0 {
-            // a soft halo under the arc, then the arc itself: the ring glows a little
-            arc(&mut pm, cx, cy, r, 0.0, v * std::f32::consts::TAU, w * 2.6, &paint((255, 255, 255), (a as u32 * 0x22 / 0xFF) as u8));
-            arc(&mut pm, cx, cy, r, 0.0, v * std::f32::consts::TAU, w, &paint((255, 255, 255), a));
-            // the end of the arc as a bright bead
-            let e = v * std::f32::consts::TAU;
-            if let Some(b) = PathBuilder::from_circle(cx + e.sin() * r, cy - e.cos() * r, w * 0.75) {
-                pm.fill_path(&b, &paint((255, 255, 255), a), FillRule::Winding, Transform::identity(), None);
-            }
+            let (c, ca) = level_rgb(d);
+            arc(&mut pm, cx, cy, r, 0.0, v * std::f32::consts::TAU, w, &paint(c, ca));
         }
-        // the glyph sits a hair above a shadow of its own
-        glyph(&mut pm, d.kind.glyph(), rr * 0.9, (0, 0, 0), 0x30, cx, cy + (s / 48.0).max(1.0));
-        glyph(&mut pm, d.kind.glyph(), rr * 0.9, (255, 255, 255), a, cx, cy);
+        glyph(&mut pm, d.kind.glyph(), rr * 0.95, (255, 255, 255), if d.asleep { 0x90 } else { 0xF2 }, cx, cy);
         if d.charging {
-            glyph(&mut pm, '\u{E945}', rr * 0.6, (255, 255, 255), 0xFF, cx + rr * 0.8, cy - rr * 0.75);
+            glyph(&mut pm, '\u{E945}', rr * 0.62, (0x30, 0xD1, 0x58), 0xFF, cx + rr * 0.78, cy - rr * 0.72);
         }
         if d.known {
-            let num = d.level.to_string();
-            let nx = cx + rr + s * GAP_K;
-            let nw = label_at(&mut pm, &num, s * NUM_K, NUM_W, a, nx, cy + s * 0.01, 0);
-            label_at(&mut pm, "%", s * UNIT_K, 500, a, nx + nw + s * 0.015, cy - s * 0.1, 0);
+            label_at(&mut pm, &pct_text(d), s * NUM_K, 700, a, cx + rr + s * GAP_K, cy, 0);
         }
         x += segs[i];
         if i + 1 < n {
+            // a hairline between devices
             let sx = x - s * SEP_K / 2.0;
-            if let Some(p) = gfx::rrect(sx - 0.5, s * 0.28, 1.0, s * 0.44, 0.5) {
-                pm.fill_path(&p, &paint((255, 255, 255), 0x55), FillRule::Winding, Transform::identity(), None);
+            if let Some(p) = gfx::rrect(sx - 0.5, s * 0.3, 1.0, s * 0.4, 0.5) {
+                pm.fill_path(&p, &paint((255, 255, 255), 0x50), FillRule::Winding, Transform::identity(), None);
             }
         }
     }
