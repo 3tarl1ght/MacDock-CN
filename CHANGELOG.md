@@ -7,9 +7,13 @@ Each release on GitHub uses its section from this file as its notes.
 ## [Unreleased]
 
 ### Added
-- A Batteries tile in the dock, before Downloads: a Liquid Glass chip with one battery ring per wireless device
-  (up to four), green, orange at 20% or less, red at 10% or less, grey while the device sleeps, with a bolt while
-  it charges. Hover shows the name and level, a click lists every device. It reads:
+- A Batteries widget in the dock, before Downloads: a wide Liquid Glass chip with, per wireless device (up to
+  four), the device's glyph in a battery ring and its percentage, no names. The ring is green, orange at 20% or
+  less, red at 10% or less, grey while the device sleeps, with a bolt while it charges. Hover shows the name and
+  level, a click lists every device. It reads, for any brand:
+  - devices that report their battery the standard HID way (Battery Strength, or Battery System state of charge);
+  - Logitech mice, keyboards and headsets over HID++ 2.0 (Unifying, Bolt, Lightspeed or direct);
+  - Xbox-compatible (XInput) gamepads: their level when they report one, otherwise just that they are connected;
   - mice on an EWEADN 2.4 GHz receiver (089D:062F) through their vendor protocol (from HaloBattery), keeping the
     last level while the mouse sleeps;
   - connected Bluetooth devices whose level Windows already knows (the number in Settings › Bluetooth).

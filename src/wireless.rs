@@ -36,6 +36,8 @@ pub enum Kind {
     Keyboard,
     Headset,
     Gamepad,
+    /// a pen, a presenter, a speaker: anything else with a battery
+    Other,
 }
 
 impl Kind {
@@ -46,6 +48,7 @@ impl Kind {
             Kind::Keyboard => '\u{E765}',
             Kind::Headset => '\u{E7F6}',
             Kind::Gamepad => '\u{E7FC}',
+            Kind::Other => '\u{E83F}',
         }
     }
 }
@@ -68,7 +71,7 @@ impl Device {
     /// "96%", "96% · charging", "96% · asleep"
     pub fn status(&self) -> String {
         if !self.known {
-            return crate::i18n::t("asleep").to_string();
+            return crate::i18n::t(if self.asleep { "asleep" } else { "Connected" }).to_string();
         }
         let mut s = format!("{}%", self.level);
         if self.charging {
@@ -115,6 +118,8 @@ fn worker() {
     }
     let mut eweadn = Eweadn::default();
     let mut last_read: Option<Instant> = None;
+    let mut slow: Vec<Device> = Vec::new(); // receivers and Bluetooth, read once a minute
+    let mut pads: Vec<Device> = Vec::new(); // XInput, cheap: checked every tick so a pad shows when it connects
     loop {
         if !WANTED.load(Ordering::Relaxed) {
             std::thread::sleep(Duration::from_secs(2));
@@ -124,10 +129,21 @@ fn worker() {
         // a mouse that slept at the last read is asked again sooner, so the tile wakes with it
         let asleep = DEVICES.lock().map(|d| d.iter().any(|x| x.asleep)).unwrap_or(false);
         let due = last_read.map_or(true, |t| t.elapsed() >= Duration::from_secs(if asleep { 20 } else { period }));
-        if due {
-            last_read = Some(Instant::now());
-            let mut found = eweadn.read();
-            found.extend(bluetooth());
+        let now_pads = xinput();
+        if due || now_pads != pads {
+            pads = now_pads;
+            if due {
+                last_read = Some(Instant::now());
+                slow = eweadn.read();
+                slow.extend(logitech());
+                slow.extend(standard_hid());
+                slow.extend(bluetooth());
+                // one entry per device: a pad reported twice (XInput and HID) or a mouse by two sources
+                let mut seen = std::collections::HashSet::new();
+                slow.retain(|d| seen.insert(d.id.clone()));
+            }
+            let mut found = slow.clone();
+            found.extend(pads.iter().cloned());
             found.sort_by(|a, b| (a.kind as u8, &a.name).cmp(&(b.kind as u8, &b.name)));
             if let Ok(mut d) = DEVICES.lock() {
                 if *d != found {
@@ -138,6 +154,274 @@ fn worker() {
         }
         std::thread::sleep(Duration::from_secs(2));
     }
+}
+
+// ------------------------------------------------------------------ XInput gamepads
+
+/// Connected XInput pads. A pad on its own battery reports a coarse level (empty / low / medium / full); many
+/// 2.4 GHz dongles (Jay's 0283:0001 among them) report "wired" instead, so they show as connected, no level.
+fn xinput() -> Vec<Device> {
+    use windows::Win32::UI::Input::XboxController::*;
+    let mut out = Vec::new();
+    for slot in 0..4u32 {
+        let mut st = XINPUT_STATE::default();
+        if unsafe { XInputGetState(slot, &mut st) } != 0 {
+            continue;
+        }
+        let mut b = XINPUT_BATTERY_INFORMATION::default();
+        let ok = unsafe { XInputGetBatteryInformation(slot, BATTERY_DEVTYPE_GAMEPAD, &mut b) } == 0;
+        let on_cells = ok && (b.BatteryType == BATTERY_TYPE_ALKALINE || b.BatteryType == BATTERY_TYPE_NIMH);
+        let level = match b.BatteryLevel {
+            BATTERY_LEVEL_EMPTY => 5,
+            BATTERY_LEVEL_LOW => 30,
+            BATTERY_LEVEL_MEDIUM => 65,
+            _ => 100,
+        };
+        let name = if slot == 0 { "Gamepad".to_string() } else { format!("Gamepad {}", slot + 1) };
+        out.push(Device { id: format!("xinput:{slot}"), name, kind: Kind::Gamepad, level: if on_cells { level } else { 0 }, charging: false, asleep: false, known: on_cells });
+    }
+    out
+}
+
+// ------------------------------------------------------------------ the HID battery standard
+
+/// The HID collections that describe a battery level the standard way: Generic Device Controls › Battery
+/// Strength (06:20), or Battery System › Absolute State Of Charge / Remaining Capacity (85:65, 85:66) with a
+/// percentage range. Any brand that follows the spec shows up here; the level is fetched with a GET_REPORT
+/// (input, then feature), so nothing is written to the device.
+fn standard_hid() -> Vec<Device> {
+    struct Coll { key: String, top: (u16, u16), path: String }
+    let mut colls = Vec::new();
+    for path in hid_paths("") {
+        let low = path.to_lowercase();
+        // Bluetooth HID (classic and LE) is read through Bluetooth; the vendor receivers have their own readers
+        if low.contains("{00001124-") || low.contains("{00001812-") || low.contains(EWEADN_NEEDLE) || low.contains("vid_046d") {
+            continue;
+        }
+        let Some(h) = Hid::query(&path) else { continue };
+        let Some(c) = h.full_caps() else { continue };
+        colls.push(Coll { key: vid_pid(&low), top: (c.UsagePage, c.Usage), path });
+    }
+    let kind_of = |key: &str| -> Kind {
+        let tops: Vec<(u16, u16)> = colls.iter().filter(|c| c.key == key).map(|c| c.top).collect();
+        if tops.contains(&(1, 4)) || tops.contains(&(1, 5)) {
+            Kind::Gamepad
+        } else if tops.contains(&(1, 2)) {
+            Kind::Mouse
+        } else if tops.contains(&(1, 6)) {
+            Kind::Keyboard
+        } else if tops.iter().any(|t| t.0 == 0x0B || t == &(0x0C, 1)) {
+            Kind::Headset
+        } else {
+            Kind::Other
+        }
+    };
+    let mut out: Vec<Device> = Vec::new();
+    for c in &colls {
+        // a UPS or the PC's own battery is a power device, not a wireless one
+        if c.top.0 == 0x84 || c.top.0 == 0x85 || out.iter().any(|d| d.id == format!("hid:{}", c.key)) {
+            continue;
+        }
+        let Some(h) = Hid::query(&c.path) else { continue };
+        if let Some(level) = h.battery_level() {
+            out.push(Device { id: format!("hid:{}", c.key), name: h.product().unwrap_or_else(|| "Wireless device".into()), kind: kind_of(&c.key), level, charging: false, asleep: false, known: true });
+        }
+    }
+    out
+}
+
+/// "vid_1234&pid_abcd" out of a lower-case device path, or the path when it has none.
+fn vid_pid(low: &str) -> String {
+    match low.find("vid_") {
+        Some(i) if low.len() >= i + 17 => low[i..i + 17].to_string(),
+        _ => low.to_string(),
+    }
+}
+
+impl Hid {
+    /// Opened for queries only (no read/write access): works on mice and keyboards Windows holds open itself.
+    fn query(path: &str) -> Option<Hid> {
+        let w = wide(path);
+        let h = unsafe { CreateFileW(PCWSTR(w.as_ptr()), 0, FILE_SHARE_READ | FILE_SHARE_WRITE, None, OPEN_EXISTING, FILE_FLAGS_AND_ATTRIBUTES(0), HANDLE::default()) }.ok()?;
+        Some(Hid(h))
+    }
+
+    fn full_caps(&self) -> Option<HIDP_CAPS> {
+        unsafe {
+            let mut pp = PHIDP_PREPARSED_DATA::default();
+            if !HidD_GetPreparsedData(self.0, &mut pp).as_bool() {
+                return None;
+            }
+            let mut c = HIDP_CAPS::default();
+            let st = HidP_GetCaps(pp, &mut c);
+            let _ = HidD_FreePreparsedData(pp);
+            (st == HIDP_STATUS_SUCCESS).then_some(c)
+        }
+    }
+
+    fn product(&self) -> Option<String> {
+        let mut b = [0u16; 128];
+        if !unsafe { HidD_GetProductString(self.0, b.as_mut_ptr() as *mut _, 256) }.as_bool() {
+            return None;
+        }
+        let n = b.iter().position(|&c| c == 0).unwrap_or(b.len());
+        let s = String::from_utf16_lossy(&b[..n]).trim().to_string();
+        (!s.is_empty()).then_some(s)
+    }
+
+    /// The battery percentage, when this collection reports one the standard way.
+    fn battery_level(&self) -> Option<u8> {
+        unsafe {
+            let mut pp = PHIDP_PREPARSED_DATA::default();
+            if !HidD_GetPreparsedData(self.0, &mut pp).as_bool() {
+                return None;
+            }
+            let mut c = HIDP_CAPS::default();
+            let mut found = None;
+            if HidP_GetCaps(pp, &mut c) == HIDP_STATUS_SUCCESS {
+                for (kind, n, len) in [(HidP_Input, c.NumberInputValueCaps, c.InputReportByteLength), (HidP_Feature, c.NumberFeatureValueCaps, c.FeatureReportByteLength)] {
+                    if n == 0 || len == 0 || found.is_some() {
+                        continue;
+                    }
+                    let mut caps = vec![HIDP_VALUE_CAPS::default(); n as usize];
+                    let mut cn = n;
+                    if HidP_GetValueCaps(kind, caps.as_mut_ptr(), &mut cn, pp) != HIDP_STATUS_SUCCESS {
+                        continue;
+                    }
+                    for v in &caps[..cn as usize] {
+                        let usage = if v.IsRange.as_bool() { v.Anonymous.Range.UsageMin } else { v.Anonymous.NotRange.Usage };
+                        let wanted = (v.UsagePage == 0x06 && usage == 0x20) || (v.UsagePage == 0x85 && (usage == 0x65 || usage == 0x66) && v.LogicalMax <= 100);
+                        if !wanted {
+                            continue;
+                        }
+                        let mut buf = vec![0u8; len as usize];
+                        buf[0] = v.ReportID;
+                        let got = if kind == HidP_Input {
+                            HidD_GetInputReport(self.0, buf.as_mut_ptr() as *mut _, len as u32).as_bool()
+                        } else {
+                            HidD_GetFeature(self.0, buf.as_mut_ptr() as *mut _, len as u32).as_bool()
+                        };
+                        if !got {
+                            continue;
+                        }
+                        let mut val = 0u32;
+                        if HidP_GetUsageValue(kind, v.UsagePage, v.LinkCollection, usage, &mut val, pp, &buf) != HIDP_STATUS_SUCCESS {
+                            continue;
+                        }
+                        let (lo, hi) = (v.LogicalMin.max(0) as u32, v.LogicalMax.max(1) as u32);
+                        if hi <= lo || val < lo || val > hi {
+                            continue;
+                        }
+                        found = Some((((val - lo) * 100 + (hi - lo) / 2) / (hi - lo)).min(100) as u8);
+                        break;
+                    }
+                }
+            }
+            let _ = HidD_FreePreparsedData(pp);
+            found
+        }
+    }
+}
+
+// ------------------------------------------------------------------ Logitech HID++ 2.0
+
+/// Logitech mice, keyboards and headsets, through a Unifying / Bolt / Lightspeed receiver or plugged straight in,
+/// in the HID++ 2.0 protocol as documented by Solaar and libratbag: IRoot (0x0000) finds a feature's index, then
+/// Unified Battery (0x1004) or Battery Status (0x1000) gives the level, and Device Type and Name (0x0005) the kind.
+fn logitech() -> Vec<Device> {
+    let paths = hid_paths("vid_046d");
+    let mut out = Vec::new();
+    // receivers and direct devices each expose a short (7-byte) and a long (20-byte) vendor collection
+    let mut by_dev: Vec<(String, Option<String>, Option<String>)> = Vec::new();
+    for p in paths {
+        let Some(h) = Hid::open(&p) else { continue };
+        let Some((page, inp, _)) = h.caps() else { continue };
+        if page != 0xFF00 {
+            continue;
+        }
+        let key = p.to_lowercase();
+        let key = key.split("&col").next().unwrap_or(&key).split('#').take(3).collect::<Vec<_>>().join("#");
+        let i = match by_dev.iter().position(|d| d.0 == key) {
+            Some(i) => i,
+            None => {
+                by_dev.push((key, None, None));
+                by_dev.len() - 1
+            }
+        };
+        if inp == 7 {
+            by_dev[i].1 = Some(p);
+        } else if inp == 20 {
+            by_dev[i].2 = Some(p);
+        }
+    }
+    for (key, short, long) in by_dev {
+        let (Some(short), Some(long)) = (short, long) else { continue };
+        let (Some(s), Some(l)) = (Hid::open(&short), Hid::open(&long)) else { continue };
+        let receiver = ["pid_c52b", "pid_c548", "pid_c539", "pid_c53a", "pid_c53f", "pid_c547", "pid_c541", "pid_c545"].iter().any(|r| key.contains(r));
+        let slots: Vec<u8> = if receiver { (1..=6).collect() } else { vec![0xFF] };
+        for idx in slots {
+            if let Some(d) = hidpp_device(&s, &l, idx) {
+                out.push(Device { id: format!("logi:{}:{idx}", vid_pid(&key)), ..d });
+            }
+        }
+    }
+    out
+}
+
+/// One HID++ 2.0 call: feature index, function, params. The answer's params (16 bytes), or None on an error
+/// or when the device is off (a receiver answers for a sleeping or missing device with an error at once).
+fn hidpp(s: &Hid, l: &Hid, idx: u8, feat: u8, func: u8, params: [u8; 3]) -> Option<[u8; 16]> {
+    const SW: u8 = 0x0A;
+    let mut req = [0x10, idx, feat, (func << 4) | SW, params[0], params[1], params[2]];
+    s.io(&mut req, true, 300)?;
+    let t = Instant::now();
+    while t.elapsed() < Duration::from_millis(600) {
+        for (h, len) in [(l, 20usize), (s, 7usize)] {
+            let mut buf = [0u8; 20];
+            let Some(n) = h.io(&mut buf[..len], false, 60) else { continue };
+            if n < 7 || buf[1] != idx {
+                continue;
+            }
+            // HID++ 1.0 error (8F) or 2.0 error (FF) for our request
+            if (buf[2] == 0x8F && buf[3] == feat) || (buf[2] == 0xFF && buf[3] == feat && buf[4] == (func << 4) | SW) {
+                return None;
+            }
+            if buf[2] == feat && buf[3] == (func << 4) | SW {
+                let mut p = [0u8; 16];
+                let m = (n.min(20) - 4).min(16);
+                p[..m].copy_from_slice(&buf[4..4 + m]);
+                return Some(p);
+            }
+        }
+    }
+    None
+}
+
+fn hidpp_device(s: &Hid, l: &Hid, idx: u8) -> Option<Device> {
+    // IRoot.getFeature(id) -> index (0 = not there)
+    let feature = |id: u16| hidpp(s, l, idx, 0, 0, [(id >> 8) as u8, id as u8, 0]).map(|p| p[0]).filter(|&i| i != 0);
+    let (level, charging) = if let Some(fi) = feature(0x1004) {
+        let p = hidpp(s, l, idx, fi, 1, [0; 3])?; // get_status: soc %, level flags, charging state, external power
+        (p[0].min(100), matches!(p[2], 1 | 2 | 3))
+    } else if let Some(fi) = feature(0x1000) {
+        let p = hidpp(s, l, idx, fi, 0, [0; 3])?; // get_level_status: level %, next level, status
+        (p[0].min(100), matches!(p[2], 1..=4))
+    } else {
+        return None;
+    };
+    let kind = feature(0x0005).and_then(|fi| hidpp(s, l, idx, fi, 2, [0; 3])).map_or(Kind::Mouse, |p| match p[0] {
+        0 | 2 => Kind::Keyboard,
+        3..=5 => Kind::Mouse,
+        8 => Kind::Headset,
+        _ => Kind::Other,
+    });
+    let name = match kind {
+        Kind::Keyboard => "Keyboard",
+        Kind::Headset => "Headset",
+        Kind::Mouse => "Mouse",
+        _ => "Wireless device",
+    };
+    Some(Device { id: String::new(), name: name.into(), kind, level, charging, asleep: false, known: true })
 }
 
 // ------------------------------------------------------------------ HID plumbing
@@ -315,10 +599,8 @@ fn eweadn_parse(r: &[u8]) -> Option<Answer> {
 
 fn eweadn_name(id: &str) -> String {
     match id {
-        "M156" => "EWEADN S9".into(),
-        "M302" => "EWEADN H2".into(),
-        "" => "EWEADN mouse".into(),
-        _ => format!("EWEADN {id}"),
+        "" => "Wireless mouse".into(),
+        _ => format!("Mouse {id}"),
     }
 }
 
@@ -551,9 +833,40 @@ fn glyph(pm: &mut Pixmap, g: char, px: f32, c: Rgb, a: u8, cx: f32, cy: f32) {
     pm.draw_pixmap(x.round() as i32, y.round() as i32, t.as_ref(), &p, Transform::identity(), None);
 }
 
-/// How many icon widths the Batteries widget takes: one device = ring + big number, more = one row each.
-pub fn card_wide(n: usize) -> f64 {
-    if n <= 1 { 2.6 } else { 3.6 }
+/// How many icon widths the Batteries widget takes for these devices (measured at a reference size; the card
+/// scales with the icon).
+pub fn card_wide(devs: &[Device]) -> f64 {
+    let s = 100.0;
+    (segments(s, devs).iter().sum::<f32>() + s * PAD_K * 2.0) as f64 / s as f64
+}
+
+const PAD_K: f32 = 0.16; // side padding, in heights
+const RING_K: f32 = 0.66; // ring diameter
+const GAP_K: f32 = 0.09; // ring to number
+const SEP_K: f32 = 0.22; // between devices
+const NUM_K: f32 = 0.31; // number size
+
+/// Width of each device's segment (ring, then the number when there is one), separators included.
+fn segments(s: f32, devs: &[Device]) -> Vec<f32> {
+    if devs.is_empty() {
+        return vec![s * (1.0 - PAD_K * 2.0)];
+    }
+    let shown = &devs[..devs.len().min(4)];
+    shown
+        .iter()
+        .enumerate()
+        .map(|(i, d)| {
+            let mut w = s * RING_K;
+            if d.known {
+                let t = pct_text(d);
+                w += s * GAP_K + gfx::measure(&t, text_px(&t, s * NUM_K, 700)).0 as f32;
+            }
+            if i + 1 < shown.len() {
+                w += s * SEP_K;
+            }
+            w
+        })
+        .collect()
 }
 
 fn text_px(s: &str, px: f32, weight: i32) -> Font {
@@ -579,34 +892,18 @@ fn label_at(pm: &mut Pixmap, s: &str, px: f32, weight: i32, a: u8, x: f32, cy: f
     w
 }
 
-/// `s` cut with an ellipsis to fit `max_w` px.
-fn fit(s: &str, px: f32, weight: i32, max_w: f32) -> String {
-    if gfx::measure(s, text_px(s, px, weight)).0 as f32 <= max_w {
-        return s.to_string();
-    }
-    let mut cs: Vec<char> = s.chars().collect();
-    while !cs.is_empty() {
-        cs.pop();
-        let t: String = cs.iter().collect::<String>() + "…";
-        if gfx::measure(&t, text_px(&t, px, weight)).0 as f32 <= max_w {
-            return t;
-        }
-    }
-    String::new()
-}
-
 fn pct_text(d: &Device) -> String {
     if d.known { format!("{}%", d.level) } else { "–".into() }
 }
 
-/// The Batteries dock widget, `px` tall and card_wide(n) icon widths long, in MacDock's own Liquid Glass: a light
-/// frosted chip with a top-lit rim. One device: its battery ring with the device glyph, then the name over a big
-/// percentage. Several (up to three): one row each, glyph, name, a level bar and the percentage.
+/// The Batteries dock widget, `px` tall, in MacDock's own Liquid Glass: a light frosted chip with a top-lit rim.
+/// No names, only what a glance needs: per device a ring in the level's colour around the device's glyph, then
+/// the percentage. A device that is connected but tells no level (an XInput dongle) shows just its ring.
 pub fn card(px: u32, devs: &[Device]) -> Option<Pixmap> {
     let s = px as f32;
-    let wpx = (s * card_wide(devs.len()) as f32).round() as u32;
-    let wf = wpx as f32;
-    let mut pm = Pixmap::new(wpx, px)?;
+    let segs = segments(s, devs);
+    let wf = (segs.iter().sum::<f32>() + s * PAD_K * 2.0).ceil();
+    let mut pm = Pixmap::new(wf as u32, px)?;
     let inset = s * 0.02;
     let body = gfx::rrect(inset, inset, wf - 2.0 * inset, s - 2.0 * inset, s * 0.26)?;
     pm.fill_path(&body, &paint((0x10, 0x14, 0x1C), 0x26), FillRule::Winding, Transform::identity(), None);
@@ -631,72 +928,39 @@ pub fn card(px: u32, devs: &[Device]) -> Option<Pixmap> {
     )?;
     pm.stroke_path(&body, &rim, &Stroke { width: (s / 48.0).max(1.0), ..Default::default() }, Transform::identity(), None);
 
-    let pad = s * 0.14;
-    match devs {
-        [] => {
-            glyph(&mut pm, '\u{E83F}', s * 0.42, (255, 255, 255), 0xD0, s / 2.0, s / 2.0);
+    if devs.is_empty() {
+        glyph(&mut pm, '\u{E83F}', s * 0.42, (255, 255, 255), 0xD0, wf / 2.0, s / 2.0);
+        return Some(pm);
+    }
+    let cy = s / 2.0;
+    let mut x = s * PAD_K;
+    let n = segs.len();
+    for (i, d) in devs.iter().take(4).enumerate() {
+        let rr = s * RING_K / 2.0;
+        let w = rr * 0.2;
+        let r = rr - w / 2.0;
+        let cx = x + rr;
+        let a = if d.asleep { 0x98 } else { 0xFF };
+        let track = PathBuilder::from_circle(cx, cy, r)?;
+        pm.stroke_path(&track, &paint((255, 255, 255), if d.known { 0x48 } else { 0x90 }), &Stroke { width: w, ..Default::default() }, Transform::identity(), None);
+        let v = if d.known { (d.level as f32 / 100.0).clamp(0.0, 1.0) } else { 0.0 };
+        if v > 0.0 {
+            let (c, ca) = level_rgb(d);
+            arc(&mut pm, cx, cy, r, 0.0, v * std::f32::consts::TAU, w, &paint(c, ca));
         }
-        [d] => {
-            // ring with the glyph on the left, name and big number on the right
-            let rr = s * 0.31;
-            let (cx, cy) = (pad + rr, s / 2.0);
-            let w = rr * 0.22;
-            let track = PathBuilder::from_circle(cx, cy, rr)?;
-            pm.stroke_path(&track, &paint((255, 255, 255), 0x48), &Stroke { width: w, ..Default::default() }, Transform::identity(), None);
-            let (c, a) = level_rgb(d);
-            let v = if d.known { (d.level as f32 / 100.0).clamp(0.0, 1.0) } else { 0.0 };
-            if v > 0.0 {
-                arc(&mut pm, cx, cy, rr, 0.0, v * std::f32::consts::TAU, w, &paint(c, a));
-            }
-            glyph(&mut pm, d.kind.glyph(), rr * 1.0, (255, 255, 255), if d.asleep { 0x90 } else { 0xF2 }, cx, cy);
-            if d.charging {
-                glyph(&mut pm, '\u{E945}', rr * 0.55, (0x30, 0xD1, 0x58), 0xFF, cx, cy - rr);
-            }
-            let x0 = cx + rr + s * 0.13;
-            let max_w = wf - x0 - pad;
-            let name = fit(&d.name, s * 0.2, 600, max_w);
-            label_at(&mut pm, &name, s * 0.2, 600, 0xE0, x0, s * 0.31, 0);
-            let big = pct_text(d);
-            let bw = label_at(&mut pm, &big, s * 0.38, 700, if d.asleep { 0xA8 } else { 0xFF }, x0, s * 0.63, 0);
-            if d.asleep {
-                label_at(&mut pm, crate::i18n::t("asleep"), s * 0.17, 600, 0xB0, x0 + bw + s * 0.07, s * 0.67, 0);
-            }
+        glyph(&mut pm, d.kind.glyph(), rr * 0.95, (255, 255, 255), if d.asleep { 0x90 } else { 0xF2 }, cx, cy);
+        if d.charging {
+            glyph(&mut pm, '\u{E945}', rr * 0.62, (0x30, 0xD1, 0x58), 0xFF, cx + rr * 0.78, cy - rr * 0.72);
         }
-        _ => {
-            let rows: Vec<&Device> = devs.iter().take(3).collect();
-            let n = rows.len() as f32;
-            let row_h = (s - 2.0 * pad * 0.8) / n.max(2.0);
-            let top = (s - row_h * n) / 2.0;
-            let fs = (row_h * 0.6).min(s * 0.21);
-            let x_glyph = pad + fs * 0.6;
-            let x_name = pad + fs * 1.5;
-            let pct_w = gfx::measure("100%", text_px("100%", fs, 700)).0 as f32;
-            let x_pct = wf - pad;
-            let name_w = fs * 7.0;
-            let bar_x0 = x_name + name_w + s * 0.06;
-            let bar_x1 = x_pct - pct_w - s * 0.1;
-            for (i, d) in rows.iter().enumerate() {
-                let cy = top + row_h * (i as f32 + 0.5);
-                let a = if d.asleep { 0xA8 } else { 0xFF };
-                glyph(&mut pm, d.kind.glyph(), fs * 1.05, (255, 255, 255), a, x_glyph, cy);
-                let name = fit(&d.name, fs, 600, name_w);
-                label_at(&mut pm, &name, fs, 600, a, x_name, cy, 0);
-                if bar_x1 > bar_x0 + 4.0 {
-                    let bh = (fs * 0.32).max(2.0);
-                    let bw = bar_x1 - bar_x0;
-                    if let Some(t) = gfx::rrect(bar_x0, cy - bh / 2.0, bw, bh, bh / 2.0) {
-                        pm.fill_path(&t, &paint((255, 255, 255), 0x40), FillRule::Winding, Transform::identity(), None);
-                    }
-                    let v = if d.known { (d.level as f32 / 100.0).clamp(0.0, 1.0) } else { 0.0 };
-                    if v > 0.0 {
-                        let (c, ca) = level_rgb(d);
-                        if let Some(t) = gfx::rrect(bar_x0, cy - bh / 2.0, (bw * v).max(bh), bh, bh / 2.0) {
-                            pm.fill_path(&t, &paint(c, ca), FillRule::Winding, Transform::identity(), None);
-                        }
-                    }
-                }
-                let pt = if d.charging { format!("⚡{}", pct_text(d)) } else { pct_text(d) };
-                label_at(&mut pm, &pt, fs, 700, a, x_pct, cy, 2);
+        if d.known {
+            label_at(&mut pm, &pct_text(d), s * NUM_K, 700, a, cx + rr + s * GAP_K, cy, 0);
+        }
+        x += segs[i];
+        if i + 1 < n {
+            // a hairline between devices
+            let sx = x - s * SEP_K / 2.0;
+            if let Some(p) = gfx::rrect(sx - 0.5, s * 0.3, 1.0, s * 0.4, 0.5) {
+                pm.fill_path(&p, &paint((255, 255, 255), 0x50), FillRule::Winding, Transform::identity(), None);
             }
         }
     }
@@ -731,7 +995,7 @@ mod tests {
         let mut asleep = vec![0u8, 0x30, 0x02];
         asleep.resize(33, 0);
         assert!(matches!(eweadn_parse(&asleep), Some(Answer::Asleep)));
-        assert_eq!(eweadn_name("M300"), "EWEADN M300");
+        assert_eq!(eweadn_name("M300"), "Mouse M300");
         assert_eq!(clean_bt_name("Jabra Elite Hands-Free AG"), "Jabra Elite");
     }
 
@@ -741,12 +1005,15 @@ mod tests {
     fn batteries_live() {
         let mut e = Eweadn::default();
         let mut d = e.read();
+        d.extend(logitech());
+        d.extend(standard_hid());
         d.extend(bluetooth());
+        d.extend(xinput());
         println!("{d:#?}");
         let demo = vec![Device { id: "x".into(), name: "Demo".into(), kind: Kind::Mouse, level: 96, charging: false, asleep: false, known: true }];
-        for (n, name) in [(1usize, "batteries"), (2, "batteries2"), (3, "batteries4")] {
+        for (n, name) in [(1usize, "batteries"), (2, "batteries2"), (4, "batteries4")] {
             let mut v: Vec<Device> = demo.iter().cycle().take(n).cloned().collect();
-            v[0].name = "EWEADN M300".into();
+            v[0].name = "Mouse M300".into();
             if n > 1 {
                 v[1].kind = Kind::Headset;
                 v[1].level = 18;
@@ -755,7 +1022,8 @@ mod tests {
                 v[2].kind = Kind::Keyboard;
                 v[2].charging = true;
                 v[2].level = 55;
-
+                v[3].kind = Kind::Gamepad;
+                v[3].known = false;
             }
             let t = card(96, &v).unwrap();
             gfx::save_png(&format!("target/{name}.png"), t.width(), t.height(), t.data());

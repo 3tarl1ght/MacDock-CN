@@ -1005,7 +1005,7 @@ impl Dock {
                     b
                 });
                 if b.icon.is_none() || self.batt_drawn != (gen, px) {
-                    b.wide = crate::wireless::card_wide(devs.len());
+                    b.wide = crate::wireless::card_wide(&devs);
                     b.icon = crate::wireless::card(px, &devs).map(Rc::new);
                     b.name = crate::wireless::label(&devs);
                     self.batt_drawn = (gen, px);
