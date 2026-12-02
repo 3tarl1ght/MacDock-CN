@@ -1,6 +1,6 @@
 [package]
 name = "macdock"
-version = "0.6.2-cn1"
+version = "0.6.2-cn2"
 edition = "2021"
 description = "macOS 风格的 Windows 11 程序坞与菜单栏（MacDock 简体中文分支）"
 license = "MIT"

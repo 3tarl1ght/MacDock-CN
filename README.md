@@ -371,6 +371,7 @@ git push origin v0.6.2-cn2
 
 | 版本 | 日期 | 要点 |
 | --- | --- | --- |
+| [0.6.2-cn2](https://github.com/3tarl1ght/macdock-chinese/releases/tag/v0.6.2-cn2) | 2026-12-02 | 补齐 AI 用量与电池弹层、Wi-Fi 状态、菜单栏对话框、更新器错误提示的中文；小组件与电池菜单补词条；时长格式随语言变化 |
 | [0.6.2-cn1](https://github.com/3tarl1ght/macdock-chinese/releases/tag/v0.6.2-cn1) | 2026-12-02 | 首个自行发布版：完整简体中文界面、中文日期、控制中心与托盘弹层的翻译修复、空白图标位与纯白图标修复、更新源自托管、自行编译 Release |
 | [0.6.1](https://github.com/GodrezJr2/MacDock/releases/tag/v0.6.1) | 2026-12-02 | 上游版本：程序坞加入无线设备电量小组件 |
 | [0.6.0](https://github.com/GodrezJr2/MacDock/releases/tag/v0.6.0) | 2026-11-28 | 上游版本 |

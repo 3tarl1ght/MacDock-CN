@@ -9,6 +9,12 @@ Each release on GitHub uses its section from this file as its notes.
 
 ## [Unreleased]
 
+暂无。上游的新改动同步进来后先记在这里，发版时再挪到对应版本小节。
+
+## [0.6.2-cn2] - 2026-12-02
+
+补齐界面里剩下的英文，并修好「有译文却没生效」的几处。
+
 ### 修复
 - AI 用量弹层整套中文化：标题、活跃 / 空闲状态、5 分钟与 30 分钟速率、今日 token、会话列表与「还有 N 个」、
   限额名称与重置倒计时、24 小时图表刻度（24 小时前 / 现在 / 峰值）、无日志提示，以及三句数据来源说明。
@@ -25,8 +31,6 @@ Each release on GitHub uses its section from this file as its notes.
   没调用 `t()`；`Plugged in` 与词条 `Plugged In` 大小写不一致。
 - 时长格式随语言变化：中文显示「2 天 3 小时」「3 小时 12 分」「45 分钟」，不再是 `2d 3h`。
 - 编辑小组件的输入提示改为「月-日 或 年-月-日」「例如：上海」。
-
-上游的新改动同步进来后先记在这里，发版时再挪到对应版本小节。
 
 ## [0.6.2-cn1] - 2026-12-02
 
@@ -358,6 +362,7 @@ attention bounce, recent apps and a Downloads stack) and menu bar (battery, Wi-F
 AI usage flyouts) for Windows 11, written in Rust.
 
 [Unreleased]: https://github.com/3tarl1ght/macdock-chinese/commits/master
+[0.6.2-cn2]: https://github.com/3tarl1ght/macdock-chinese/compare/v0.6.2-cn1...v0.6.2-cn2
 [0.6.2-cn1]: https://github.com/3tarl1ght/macdock-chinese/releases/tag/v0.6.2-cn1
 [0.6.1]: https://github.com/GodrezJr2/MacDock/compare/v0.6.0...v0.6.1
 [0.6.0]: https://github.com/GodrezJr2/MacDock/compare/v0.5.4...v0.6.0
