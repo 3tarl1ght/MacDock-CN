@@ -1,10 +1,10 @@
-# Prints the release notes for one version: its section of CHANGELOG.md, the link definitions it uses, and the
+﻿# Prints the release notes for one version: its section of CHANGELOG.md, the link definitions it uses, and the
 # install footer. The release workflow publishes this; run it locally to preview:
 #   pwsh tools/release-notes.ps1 0.4.2
 param([Parameter(Mandatory)][string]$Version)
 
 $Version = $Version.TrimStart('v')
-$lines = Get-Content (Join-Path $PSScriptRoot '..\CHANGELOG.md')
+$lines = Get-Content (Join-Path $PSScriptRoot '..\CHANGELOG.md') -Encoding utf8
 $start = [array]::FindIndex($lines, [Predicate[string]] { param($l) $l.StartsWith("## [$Version]") })
 if ($start -lt 0) { throw "CHANGELOG.md has no section for $Version" }
 $body = @()
@@ -21,8 +21,7 @@ $compare = $lines | Where-Object { $_.StartsWith("[$Version]: ") } | ForEach-Obj
 
 $out = @($text, '')
 if ($compare) { $out += "**Full diff:** $compare", '' }
-$out += '## 安装 / 更新', '',
-    '先退出 MacDock（菜单栏 Windows 标志 →「退出 MacDock」），用下面的 `macdock.exe` 替换旧的同名文件后重新启动。' +
-    '可用 `macdock.exe.sha256` 校验下载。本安装包由本仓库 GitHub Actions 自行编译。
+$out += '## 安装 / 更新', ''
+$out += '先退出 MacDock（菜单栏 Windows 标志 →「退出 MacDock」），用下面的 `macdock.exe` 替换旧的同名文件后重新启动。可用 `macdock.exe.sha256` 校验下载。本安装包由本仓库 GitHub Actions 自行编译。'
 if ($refs) { $out += '', ($refs -join "`n") }
 $out -join "`n"
