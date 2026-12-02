@@ -4,7 +4,8 @@ name: Release
 
 on:
   push:
-    tags: ["v*"]
+    # 只认本仓库自己的 <上游版本>-cn<N> tag；从上游同步下来的 v0.7.0 之类不会触发构建。
+    tags: ["v*-cn*"]
 
 permissions:
   contents: write

@@ -332,6 +332,10 @@ git push origin master
 仓库里的 [`.github/workflows/upstream-sync.yml`](.github/workflows/upstream-sync.yml) 每周一 03:00 UTC 自动
 拉上游并开 PR；上游改动和中文改动撞车时该任务会失败，等你本地合并。
 
+> **别 `git push --tags`。** `git fetch upstream` 会把上游的 `v0.1.0`…`v0.7.0` 一路 tag 拉进本地，全推上去会
+> 把上游 tag 复制到本仓库。平时只推自己的 `v*-cn*` tag；Release workflow 也只对 `v*-cn*` 触发。
+> 已经推错了就用 `git push origin :refs/tags/v0.7.0` 删掉。
+
 冲突通常只出现在这几处，按「保留中文化 + 接受上游逻辑」处理：
 
 | 文件 | 冲突原因 |
@@ -353,9 +357,10 @@ git push origin master
 
 ```powershell
 # 1. 改 Cargo.toml 的 version，并在 CHANGELOG.md 顶部加同版本小节（Release 说明取自这里）
-# 2. 提交后打 tag 推上去，GitHub Actions 自动编译、生成校验和、发布 Release
+# 2. 提交后单独推自己的 tag（不要加 --tags，会把上游 tag 一起推上去）
 git tag v0.6.2-cn2
-git push origin master --tags
+git push origin master
+git push origin v0.6.2-cn2
 ```
 
 [`.github/workflows/release.yml`](.github/workflows/release.yml) 会校验 tag 与 `Cargo.toml` 版本一致，
