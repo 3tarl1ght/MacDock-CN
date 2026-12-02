@@ -242,12 +242,21 @@ impl WidgetCfg {
     /// Write just the "Widgets" object into config.json, leaving the rest as it is on disk.
     pub fn save(&self) {
         crate::config::save_key("Widgets", self.to_value());
+        SAVES.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     }
 
     /// Where each tile goes, see [`pack`].
     pub fn pack(&self) -> (Vec<(usize, usize, usize, usize)>, usize, usize) {
         pack(&self.tiles.iter().map(|t| t.size).collect::<Vec<_>>(), self.columns)
     }
+}
+
+static SAVES: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+
+/// How many times the layout has been saved: a window holding its own copy (Edit Widgets) compares this to
+/// notice that the desktop's right-click menu changed it meanwhile.
+pub fn saves() -> u32 {
+    SAVES.load(std::sync::atomic::Ordering::Relaxed)
 }
 
 /// Where each tile goes: (column, row, columns wide, rows tall) in grid cells, and the grid's (columns, rows)

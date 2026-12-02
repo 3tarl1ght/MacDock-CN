@@ -42,13 +42,30 @@ pub struct EditWidgets {
     /// the corner was picked here (else a drag on the desktop owns it)
     pos_changed: bool,
     confirm_reset: bool,
+    /// [`widget_cfg::saves`] when `cfg` was last read or written here
+    seen: u32,
 }
 
 impl EditWidgets {
     pub fn new(sel: usize) -> EditWidgets {
         let cfg = WidgetCfg::load();
         let sel = (sel < cfg.tiles.len()).then_some(sel);
-        EditWidgets { cfg, sel, edit: None, scale_drag: None, pos_changed: false, confirm_reset: false }
+        EditWidgets { cfg, sel, edit: None, scale_drag: None, pos_changed: false, confirm_reset: false, seen: widget_cfg::saves() }
+    }
+
+    /// Take the layout from disk if something else saved it since (a widget removed, resized or moved from its
+    /// right-click menu while this window is open), so a change here doesn't write the old list back.
+    fn sync(&mut self) {
+        if self.seen == widget_cfg::saves() {
+            return;
+        }
+        self.seen = widget_cfg::saves();
+        let disk = WidgetCfg::load();
+        if disk.tiles != self.cfg.tiles {
+            self.edit = None;
+            self.sel = self.sel.filter(|&i| i < disk.tiles.len() && self.cfg.tiles.get(i) == disk.tiles.get(i));
+        }
+        self.cfg = disk;
     }
 
     /// Save and show: the layout from this panel, the corner from disk unless it was picked here.
@@ -66,6 +83,7 @@ impl EditWidgets {
             self.cfg.offset = disk.offset;
         }
         disk.save();
+        self.seen = widget_cfg::saves();
         crate::widgets::reload();
     }
 
@@ -313,6 +331,7 @@ impl Content for EditWidgets {
     }
 
     fn draw(&mut self, ui: &mut Ui) -> f32 {
+        self.sync();
         let cw = ui.w;
         let col = (cw - COL_GAP) / 2.0;
         traffic_lights(ui, TITLE_H / 2.0);
@@ -337,6 +356,7 @@ impl Content for EditWidgets {
     }
 
     fn press(&mut self, id: u32, fx: f32) {
+        self.sync();
         if id == ID_SCALE {
             self.commit_and_apply();
             let v = SCALE.0 + fx.clamp(0.0, 1.0) * (SCALE.1 - SCALE.0);
@@ -364,6 +384,7 @@ impl Content for EditWidgets {
     }
 
     fn click(&mut self, id: u32, _fx: f32) -> Cmd {
+        self.sync();
         let confirming = std::mem::take(&mut self.confirm_reset);
         // a click anywhere but the field being typed in ends the typing
         let in_field = (ID_FIELD..ID_FIELD + 2).contains(&id);
