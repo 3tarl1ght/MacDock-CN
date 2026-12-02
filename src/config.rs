@@ -40,6 +40,8 @@ pub struct Config {
     pub snow: bool,
     /// A Downloads folder item before the Trash; click lists the newest files.
     pub downloads_stack: bool,
+    /// A Batteries tile before Downloads: the charge of wireless mice, keyboards and headsets (wireless.rs).
+    pub dock_batteries: bool,
     /// The battery percentage next to the battery icon (off like macOS; still shown at 20% or less).
     pub battery_percent: bool,
     /// Show a dock on secondary monitors, in addition to the primary monitor.
@@ -152,6 +154,7 @@ impl Default for Config {
             seasonal: "auto".into(),
             snow: true,
             downloads_stack: true,
+            dock_batteries: true,
             desktop_widgets: true,
             app_switcher: true,
             battery_percent: false,
@@ -211,6 +214,7 @@ impl Config {
         b("WinKeySpotlight", &mut c.win_spotlight);
         b("Snow", &mut c.snow);
         b("DownloadsStack", &mut c.downloads_stack);
+        b("DockBatteries", &mut c.dock_batteries);
         b("BatteryPercent", &mut c.battery_percent);
         b("SecondaryDocks", &mut c.secondary_docks);
         b("DesktopWidgets", &mut c.desktop_widgets);
@@ -298,6 +302,7 @@ impl Config {
             "Seasonal": self.seasonal,
             "Snow": self.snow,
             "DownloadsStack": self.downloads_stack,
+            "DockBatteries": self.dock_batteries,
             "BatteryPercent": self.battery_percent,
             "SecondaryDocks": self.secondary_docks,
             "DesktopWidgets": self.desktop_widgets,

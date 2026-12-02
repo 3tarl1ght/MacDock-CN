@@ -19,6 +19,7 @@ pub enum Key {
     Recents,
     WindowFan,
     Downloads,
+    Batteries,
     Tiles,
     Badges,
     HideTaskbar,
@@ -120,6 +121,7 @@ pub fn apply(c: &mut Config, k: Key, v: f64) -> bool {
         Key::Recents => Some(&mut c.show_recents),
         Key::WindowFan => Some(&mut c.window_fan),
         Key::Downloads => Some(&mut c.downloads_stack),
+        Key::Batteries => Some(&mut c.dock_batteries),
         Key::Tiles => Some(&mut c.icon_tiles),
         Key::Badges => Some(&mut c.badges),
         Key::HideTaskbar => Some(&mut c.hide_taskbar),
@@ -210,6 +212,7 @@ fn dock_rows() -> Vec<Row> {
         Row::Switch(Key::Recents, "Show recent apps"),
         Row::Switch(Key::WindowFan, "Fan out windows on hover"),
         Row::Switch(Key::Downloads, "Show Downloads stack"),
+        Row::Switch(Key::Batteries, "Wireless device batteries"),
         Row::Switch(Key::Tiles, "Icons on rounded tiles"),
         Row::Switch(Key::Badges, "Notification badges"),
     ]
@@ -416,6 +419,7 @@ fn value_of(c: &Config, k: Key) -> f64 {
         Key::Recents => b(c.show_recents),
         Key::WindowFan => b(c.window_fan),
         Key::Downloads => b(c.downloads_stack),
+        Key::Batteries => b(c.dock_batteries),
         Key::Tiles => b(c.icon_tiles),
         Key::Badges => b(c.badges),
         Key::HideTaskbar => b(c.hide_taskbar),
@@ -450,8 +454,8 @@ fn note_h(ui: &Ui, s: &str, w: f32) -> f32 {
     lines as f32 * ui.line_h(11.5, 400) + 16.0
 }
 
-const ALL: [Key; 28] = [
-    Key::IconSize, Key::Magnify, Key::AutoHide, Key::Recents, Key::WindowFan, Key::Downloads, Key::Tiles, Key::Badges,
+const ALL: [Key; 29] = [
+    Key::IconSize, Key::Magnify, Key::AutoHide, Key::Recents, Key::WindowFan, Key::Downloads, Key::Batteries, Key::Tiles, Key::Badges,
     Key::HideTaskbar, Key::MenuBar, Key::Widgets, Key::Switcher, Key::WinSpotlight, Key::BatteryPct, Key::AiUsage, Key::ClaudeOAuth,
     Key::TrayIcons, Key::SecondaryDocks, Key::Genie, Key::GenieMs, Key::MagnifySpeed, Key::HideDelay, Key::HideSpeed, Key::ReduceMotion,
     Key::Language, Key::LaunchpadStyle, Key::Seasonal, Key::Snow,

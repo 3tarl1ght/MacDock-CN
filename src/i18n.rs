@@ -122,6 +122,13 @@ fn id(s: &str) -> Option<&'static str> {
         "Open Downloads" => "Buka Unduhan",
         "No files" => "Tidak ada file",
         "Empty Recycle Bin" => "Kosongkan Recycle Bin",
+        "Batteries" => "Baterai",
+        "charging" => "mengisi daya",
+        "asleep" => "tidur",
+        "Show Batteries" => "Tampilkan Baterai",
+        "Bluetooth & devices…" => "Bluetooth & perangkat…",
+        "No wireless devices found" => "Tidak ada perangkat nirkabel",
+        "Wireless device batteries" => "Baterai perangkat nirkabel",
         // launchpad
         "Search" => "Cari",
         "Loading apps…" => "Memuat app…",

@@ -46,6 +46,7 @@ mod widgets;
 mod fly_widgets;
 mod hang;
 mod winkey;
+mod wireless;
 
 use std::cell::RefCell;
 

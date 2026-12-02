@@ -213,6 +213,7 @@ struct Item {
     exe: Option<String>,
     trash: bool,
     stack: bool,       // the Downloads stack
+    batteries: bool,   // the wireless batteries tile (wireless.rs)
     sep_before: bool,  // a divider goes before this item
     icon: Option<Rc<Pixmap>>,
     wins: Vec<AppWindow>,
@@ -241,7 +242,7 @@ struct Item {
 impl Item {
     fn new(key: String, name: String, icon: Option<Rc<Pixmap>>, presence: f64) -> Item {
         Item {
-            key, name, launch: None, aumid: None, profile_directory: None, exe: None, trash: false, stack: false, sep_before: false, icon, wins: Vec::new(),
+            key, name, launch: None, aumid: None, profile_directory: None, exe: None, trash: false, stack: false, batteries: false, sep_before: false, icon, wins: Vec::new(),
             scale: 1.0, presence, leaving: false, x: 0.0, size: 0.0, bounce_t: 0.0,
             launching: false, launch_started: Instant::now(), wins_at_launch: 0,
             attention: false, attention_bounce: false, attention_started: Instant::now(), attention_last: None,
@@ -440,6 +441,8 @@ pub struct Dock {
     fan_hover: Option<(String, Instant, bool)>,
     /// Christmas: the snow lying on the plate, brushed off by the pointer
     snow: crate::dock_snow::Pile,
+    /// the device list generation and icon px the batteries tile was last drawn for
+    batt_drawn: (u64, u32),
 }
 
 impl Dock {
@@ -475,7 +478,7 @@ impl Dock {
             hide: 0.0, peek_until: now, last_near: now,
             pressed: None, press_pt: (0.0, 0.0), dragging: false, drag_out: false, drag_x: 0.0,
             last_app: unsafe { GetForegroundWindow() },
-            seen: None, toasts: Vec::new(), toast_job: None, look_pending: false, fan_hover: None, snow: crate::dock_snow::Pile::new(),
+            seen: None, toasts: Vec::new(), toast_job: None, look_pending: false, fan_hover: None, snow: crate::dock_snow::Pile::new(), batt_drawn: (u64::MAX, 0),
         }
     }
 
@@ -640,7 +643,7 @@ impl Dock {
             }
             self.update_badges();
         }
-        if old.show_recents != self.cfg.show_recents || old.downloads_stack != self.cfg.downloads_stack {
+        if old.show_recents != self.cfg.show_recents || old.downloads_stack != self.cfg.downloads_stack || old.dock_batteries != self.cfg.dock_batteries {
             self.refresh(false);
         }
         let look = old.icon_size != self.cfg.icon_size || old.magnify != self.cfg.magnify || old.icon_tiles != self.cfg.icon_tiles;
@@ -719,6 +722,10 @@ impl Dock {
                 shell::icon(TRASH, px).map(Rc::new)
             } else if it.stack {
                 downloads_dir().and_then(|d| shell::icon(&d, px)).map(Rc::new)
+            } else if it.batteries {
+                let (devs, gen) = crate::wireless::devices();
+                self.batt_drawn = (gen, px);
+                crate::wireless::tile(px, &devs).map(Rc::new)
             } else {
                 it.launch.clone().and_then(|src| self.app_icon(&it.key, &src, it.exe.clone().as_deref()))
             };
@@ -984,6 +991,26 @@ impl Dock {
                 self.wake();
             }
         }
+        // wireless batteries: a tile before Downloads while a device is there to show
+        crate::wireless::want(self.cfg.dock_batteries);
+        if self.cfg.dock_batteries {
+            let (devs, gen) = crate::wireless::devices();
+            if !devs.is_empty() {
+                let px = self.icon_px();
+                let mut b = old.remove("batteries").unwrap_or_else(|| {
+                    let mut b = Item::new("batteries".into(), String::new(), None, 1.0);
+                    b.batteries = true;
+                    b
+                });
+                if b.icon.is_none() || self.batt_drawn != (gen, px) {
+                    b.icon = crate::wireless::tile(px, &devs).map(Rc::new);
+                    b.name = crate::wireless::label(&devs);
+                    self.batt_drawn = (gen, px);
+                    self.wake();
+                }
+                next.push(b);
+            }
+        }
         if self.cfg.downloads_stack {
             let dl = self.cfg.extra_str("DownloadsFolder").filter(|d| std::path::Path::new(d).is_dir()).or_else(downloads_dir);
             if let Some(dir) = dl {
@@ -1005,7 +1032,7 @@ impl Dock {
         if pinned_n > 0 && pinned_n < tail {
             next[pinned_n].sep_before = true;
         }
-        let first_tail = if tail > 0 && next[tail - 1].stack { tail - 1 } else { tail };
+        let first_tail = next[..tail].iter().position(|i| i.batteries || i.stack).unwrap_or(tail);
         next[first_tail].sep_before = true;
 
         for it in &mut next {
@@ -1111,7 +1138,7 @@ impl Dock {
         let fg = unsafe { GetForegroundWindow() };
         let mut changed = false;
         for it in &mut self.items {
-            if it.trash || it.stack {
+            if it.trash || it.stack || it.batteries {
                 continue;
             }
             let mut n = it.wins.iter().map(|w| badges::from_title(&w.title)).max().unwrap_or(0);
@@ -1258,6 +1285,10 @@ impl Dock {
             self.downloads_menu(i);
             return None;
         }
+        if it.batteries {
+            self.batteries_menu(i);
+            return None;
+        }
         if it.launch.as_deref() == Some(APPS_ITEM) {
             return Some(Act::OpenLaunchpad);
         }
@@ -1353,6 +1384,9 @@ impl Dock {
             ForgetRecent,
             ToggleRecents,
             ToggleStack,
+            ToggleBatteries,
+            HideBatteries,
+            BtSettings,
         }
         let mut entries: Vec<Entry> = Vec::new();
         let mut acts: Vec<Option<Do>> = Vec::new();
@@ -1368,6 +1402,7 @@ impl Dock {
                 add(Entry::Sep, None);
                 add(Entry::item("Show Recent Apps").checked(self.cfg.show_recents), Some(Do::ToggleRecents));
                 add(Entry::item("Show Downloads Stack").checked(self.cfg.downloads_stack), Some(Do::ToggleStack));
+                add(Entry::item("Show Batteries").checked(self.cfg.dock_batteries), Some(Do::ToggleBatteries));
                 add(Entry::Sep, None);
                 add(Entry::item("Launchpad"), Some(Do::Launchpad));
                 add(Entry::item("Dock Settings…"), Some(Do::Settings));
@@ -1382,6 +1417,9 @@ impl Dock {
                 if it.stack {
                     add(Entry::item("Open Downloads"), Some(Do::Launch));
                     add(Entry::item("Remove from Dock"), Some(Do::HideStack));
+                } else if it.batteries {
+                    add(Entry::item("Bluetooth & devices…"), Some(Do::BtSettings));
+                    add(Entry::item("Remove from Dock"), Some(Do::HideBatteries));
                 } else if it.trash {
                     add(Entry::item("Open"), Some(Do::OpenTrash));
                     add(Entry::item("Empty Recycle Bin"), Some(Do::EmptyTrash));
@@ -1496,6 +1534,18 @@ impl Dock {
                 self.items[i].leaving = true;
                 self.refresh(false);
             }
+            Do::ToggleBatteries => {
+                self.cfg.dock_batteries = !self.cfg.dock_batteries;
+                self.persist();
+                self.refresh(false);
+            }
+            Do::HideBatteries => {
+                self.cfg.dock_batteries = false;
+                self.persist();
+                self.items[i].leaving = true;
+                self.refresh(false);
+            }
+            Do::BtSettings => shell::launch("ms-settings:bluetooth"),
             Do::ForgetRecent => {
                 let key = self.items[i].key.clone();
                 self.cfg.recent.retain(|r| r["Key"] != key.as_str());
@@ -1566,7 +1616,7 @@ impl Dock {
             crate::dropfiles::recycle(files);
             return;
         }
-        if it.stack || it.launch.as_deref() == Some(APPS_ITEM) {
+        if it.stack || it.batteries || it.launch.as_deref() == Some(APPS_ITEM) {
             return;
         }
         let aumid = it.aumid.clone().or_else(|| {
@@ -1614,6 +1664,26 @@ impl Dock {
             Some(c) if c == n - 1 => shell::launch(&dir),
             Some(c) if c < files.len() => shell::launch(&files[c].2),
             _ => {}
+        }
+    }
+
+    /// The Batteries tile was clicked: every device with its charge, like the macOS Batteries widget.
+    fn batteries_menu(&mut self, i: usize) {
+        let (devs, _) = crate::wireless::devices();
+        let mut entries: Vec<Entry> = devs.iter().map(|d| Entry::item(d.name.clone()).gesture(&d.status())).collect();
+        if entries.is_empty() {
+            entries.push(Entry::item("No wireless devices found").enabled(false));
+        }
+        entries.push(Entry::Sep);
+        entries.push(Entry::item("Bluetooth & devices…"));
+        let it = &self.items[i];
+        let top = self.win_y() + self.win_h - BOTTOM_GAP - PAD - it.size + self.slide() - 6.0;
+        let anchor = Anchor::Above(((self.win_x() + it.x + it.size / 2.0) * self.dpi).round() as i32, (top * self.dpi).round() as i32);
+        let n = entries.len();
+        let chosen = self.popup(&entries, anchor, self.dpi);
+        self.wake();
+        if chosen == Some(n - 1) {
+            shell::launch("ms-settings:bluetooth");
         }
     }
 
