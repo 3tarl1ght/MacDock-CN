@@ -109,6 +109,23 @@ pub fn restore_system_animation() {
     set_min_animate(read_min_animate().unwrap_or(true));
 }
 
+/// Show Desktop minimizes windows with the system animation, which the genie keeps off. Turn it back on for
+/// that one toggle, then suppress it again so the next dock minimize still uses only the genie.
+pub fn show_desktop_animation() {
+    let off = *suppress_animation();
+    if !off {
+        return;
+    }
+    restore_system_animation();
+    let _ = std::thread::Builder::new().name("desktop-anim".into()).spawn(|| {
+        std::thread::sleep(Duration::from_millis(900));
+        let mut off = suppress_animation();
+        if *off {
+            set_min_animate(false);
+        }
+    });
+}
+
 fn read_min_animate() -> Option<bool> {
     use windows::Win32::System::Registry::{RegGetValueW, HKEY_CURRENT_USER, RRF_RT_REG_SZ};
     let mut buf = [0u16; 8];
@@ -515,20 +532,53 @@ pub fn window_picture(h: HWND) -> Option<Pixmap> {
 }
 
 /// grab_window for several windows at once, one thread each (~12-22 ms apiece). Those that fail are left out.
+/// A window that stops answering would make PrintWindow wait forever, and this runs on the UI thread when the
+/// dock minimizes an app, so stop waiting after 180 ms and let the rest minimize without a genie.
 fn grab_windows(hs: &[isize]) -> Vec<(isize, Pixmap, R)> {
-    std::thread::scope(|s| {
-        let jobs: Vec<_> = hs
-            .iter()
-            .map(|&k| {
-                s.spawn(move || {
-                    let r = window_rect(hwnd_of(k))?;
-                    let img = grab_window(hwnd_of(k), r)?;
-                    Some((k, img, R { x: r.left as f64, y: r.top as f64, w: (r.right - r.left) as f64, h: (r.bottom - r.top) as f64 }))
-                })
-            })
-            .collect();
-        jobs.into_iter().filter_map(|j| j.join().ok().flatten()).collect()
-    })
+    use std::sync::mpsc;
+    let (tx, rx) = mpsc::channel();
+    let mut wanted = 0;
+    for &k in hs {
+        let tx = tx.clone();
+        let spawned = std::thread::Builder::new().name("snapshot".into()).spawn(move || {
+            let h = hwnd_of(k);
+            if unsafe { IsHungAppWindow(h).as_bool() } {
+                let _ = tx.send(None);
+                return;
+            }
+            let Some(r) = window_rect(h) else {
+                let _ = tx.send(None);
+                return;
+            };
+            let Some(img) = grab_window(h, r) else {
+                let _ = tx.send(None);
+                return;
+            };
+            let _ = tx.send(Some((k, img, R { x: r.left as f64, y: r.top as f64, w: (r.right - r.left) as f64, h: (r.bottom - r.top) as f64 })));
+        });
+        if spawned.is_ok() {
+            wanted += 1;
+        }
+    }
+    drop(tx);
+    let deadline = Instant::now() + Duration::from_millis(180);
+    let mut out = Vec::new();
+    let mut done = 0;
+    while done < wanted {
+        let left = deadline.saturating_duration_since(Instant::now());
+        if left.is_zero() {
+            break;
+        }
+        match rx.recv_timeout(left) {
+            Ok(Some(v)) => {
+                out.push(v);
+                done += 1;
+            }
+            Ok(None) => done += 1,
+            Err(_) => break,
+        }
+    }
+    out
 }
 
 /// `wins` sorted by z-order, front first; any not found among the top-level windows go last.
@@ -629,6 +679,12 @@ static ARMED_FOR: AtomicIsize = AtomicIsize::new(0);
 static ARM_X: AtomicI32 = AtomicI32::new(0);
 static ARM_Y: AtomicI32 = AtomicI32::new(0);
 static HOOK_THREAD: AtomicU32 = AtomicU32::new(0);
+/// Whether the genie currently keeps Windows' minimize animation off.
+static SUPPRESS_ANIMATION: Mutex<bool> = Mutex::new(false);
+
+fn suppress_animation() -> std::sync::MutexGuard<'static, bool> {
+    SUPPRESS_ANIMATION.lock().unwrap_or_else(|e| e.into_inner())
+}
 
 fn hwnd_of(v: isize) -> HWND {
     HWND(v as *mut _)
@@ -638,6 +694,9 @@ fn hwnd_of(v: isize) -> HWND {
 /// still reaches it under our overlay. WinUI 3 / custom title bars don't capture, so they wait for the event.
 fn holds_capture(h: HWND) -> bool {
     unsafe {
+        if IsHungAppWindow(h).as_bool() {
+            return false; // never wait on a window that stopped answering, in the input hook
+        }
         let tid = GetWindowThreadProcessId(h, None);
         let mut gi = GUITHREADINFO { cbSize: std::mem::size_of::<GUITHREADINFO>() as u32, ..Default::default() };
         tid != 0 && GetGUIThreadInfo(tid, &mut gi).is_ok() && !gi.hwndCapture.0.is_null() && GetAncestor(gi.hwndCapture, GA_ROOT) == h
@@ -803,6 +862,7 @@ impl Genie {
     pub fn start(&mut self) {
         // Windows' own minimize animation would fight ours
         self.original_min_animate = Some(read_min_animate().unwrap_or(true));
+        *suppress_animation() = true;
         set_min_animate(false);
         self.clean_persisted();
         start_mouse_hook();
@@ -813,6 +873,7 @@ impl Genie {
 
     pub fn stop(&mut self) {
         stop_mouse_hook();
+        *suppress_animation() = false;
         if let Some(on) = self.original_min_animate.take() {
             set_min_animate(on);
         }
@@ -1470,6 +1531,28 @@ impl Genie {
 #[cfg(test)]
 mod bench {
     use super::*;
+
+    /// cargo test --release desktop_animation_window -- --ignored --nocapture
+    #[test]
+    #[ignore]
+    fn desktop_animation_window() {
+        use windows::Win32::UI::WindowsAndMessaging::{SystemParametersInfoW, ANIMATIONINFO, SPI_GETANIMATION};
+        unsafe fn current() -> i32 {
+            let mut ai = ANIMATIONINFO { cbSize: std::mem::size_of::<ANIMATIONINFO>() as u32, iMinAnimate: 0 };
+            let _ = SystemParametersInfoW(SPI_GETANIMATION, ai.cbSize, Some(&mut ai as *mut _ as *mut _), Default::default());
+            ai.iMinAnimate
+        }
+        *suppress_animation() = true;
+        set_min_animate(false);
+        assert_eq!(unsafe { current() }, 0);
+        show_desktop_animation();
+        assert_eq!(unsafe { current() }, 1);
+        std::thread::sleep(Duration::from_millis(1100));
+        assert_eq!(unsafe { current() }, 0);
+        *suppress_animation() = false;
+        restore_system_animation();
+        assert_eq!(unsafe { current() }, 1);
+    }
 
     /// cargo test --release genie_bench -- --ignored --nocapture
     #[test]

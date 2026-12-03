@@ -11,6 +11,20 @@ Each release on GitHub uses its section from this file as its notes.
 
 暂无。
 
+## [0.8.2] - 2026-12-03
+
+### 修复
+- 双击桌面显示桌面后，再双击不能恢复：判断改为看鼠标下面的窗口，不再依赖前台窗口。显示桌面后
+  前台可能仍停在原来的程序（全屏游戏、壁纸引擎尤其如此），旧判断会把第二次双击丢掉。
+- 显示桌面时有时没有窗口缩小动画：Genie 为了不和自己的动画打架，会关掉系统的「最小化/最大化
+  动画」。现在切换桌面时临时打开，约 0.9 秒后再关回去；启动时也会先恢复上次异常退出留下的关闭
+  状态。
+- 抓取窗口截图时，一个无响应的窗口会让界面卡住 2 秒以上：每个窗口的截图最多等 180 ms，无响应
+  的窗口直接跳过，不再把整个界面拖住。
+
+### 变更
+- 无。
+
 ## [0.8.1] - 2026-12-03
 
 ### 修复
@@ -412,7 +426,8 @@ First public release: a macOS-style dock (magnification, genie minimize and rest
 attention bounce, recent apps and a Downloads stack) and menu bar (battery, Wi-Fi, Control Center, tray icons and
 AI usage flyouts) for Windows 11, written in Rust.
 
-[Unreleased]: https://github.com/3tarl1ght/MacDock-CN/compare/v0.8.1...master
+[Unreleased]: https://github.com/3tarl1ght/MacDock-CN/compare/v0.8.2...master
+[0.8.2]: https://github.com/3tarl1ght/MacDock-CN/compare/v0.8.1...v0.8.2
 [0.8.1]: https://github.com/3tarl1ght/MacDock-CN/compare/v0.8.0...v0.8.1
 [0.8.0]: https://github.com/3tarl1ght/MacDock-CN/compare/v0.7.0...v0.8.0
 [0.7.0]: https://github.com/3tarl1ght/MacDock-CN/compare/v0.6.2-cn3...v0.7.0

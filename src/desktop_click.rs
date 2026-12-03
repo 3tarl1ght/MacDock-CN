@@ -24,11 +24,11 @@ use windows::Win32::System::Threading::{
 use windows::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, GetDoubleClickTime, VK_CONTROL, VK_MENU, VK_SHIFT};
 use windows::Win32::UI::Shell::{IShellDispatch4, Shell};
 use windows::Win32::UI::WindowsAndMessaging::{
-    CallNextHookEx, DispatchMessageW, FindWindowExW, FindWindowW, GetClassNameW, GetForegroundWindow, GetMessageW,
+    CallNextHookEx, DispatchMessageW, FindWindowExW, FindWindowW, GetAncestor, GetClassNameW, GetMessageW,
     GetShellWindow, GetSystemMetrics, GetWindowRect, GetWindowThreadProcessId, PeekMessageW, PostMessageW,
     PostThreadMessageW, SendMessageTimeoutW, SendMessageW, SetWindowsHookExW, TranslateMessage, UnhookWindowsHookEx,
-    HC_ACTION, MSG, MSLLHOOKSTRUCT, PM_NOREMOVE, SM_CXDOUBLECLK, SM_CYDOUBLECLK, SMTO_ABORTIFHUNG, WH_MOUSE_LL,
-    WM_COMMAND, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEMOVE, WM_QUIT,
+    WindowFromPoint, GA_ROOT, HC_ACTION, MSG, MSLLHOOKSTRUCT, PM_NOREMOVE, SM_CXDOUBLECLK, SM_CYDOUBLECLK,
+    SMTO_ABORTIFHUNG, WH_MOUSE_LL, WM_COMMAND, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEMOVE, WM_QUIT,
 };
 
 /// LVM_HITTEST (LVM_FIRST + 18): fills LVHITTESTINFO.iItem, -1 when the point is not on an icon.
@@ -51,8 +51,6 @@ struct Click {
     x: i32,
     y: i32,
     tick: u64,
-    /// the foreground window right after the click; the desktop is Progman / WorkerW
-    fg: isize,
 }
 
 thread_local! {
@@ -145,7 +143,7 @@ unsafe extern "system" fn hook_proc(code: i32, wparam: WPARAM, lparam: LPARAM) -
                         && (ms.pt.y - y).abs() <= 4;
                     if clean && ENABLED.load(Ordering::Relaxed) && !modifiers_down() {
                         if let Some(tx) = CLICKS.get() {
-                            let _ = tx.send(Click { x: ms.pt.x, y: ms.pt.y, tick: now, fg: GetForegroundWindow().0 as isize });
+                            let _ = tx.send(Click { x: ms.pt.x, y: ms.pt.y, tick: now });
                         }
                     }
                 }
@@ -164,6 +162,17 @@ fn modifiers_down() -> bool {
     }
 }
 
+fn trace(msg: &str) {
+    if std::env::var_os("MACDOCK_DESKTOP_CLICK_LOG").is_none() {
+        return;
+    }
+    use std::io::Write;
+    let path = std::env::temp_dir().join("macdock-desktop-click.log");
+    if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(path) {
+        let _ = writeln!(f, "{msg}");
+    }
+}
+
 fn worker(rx: Receiver<Click>) {
     unsafe {
         let _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED);
@@ -174,7 +183,9 @@ fn worker(rx: Receiver<Click>) {
             last = None;
             continue;
         }
-        if !unsafe { desktop_empty(HWND(click.fg as *mut core::ffi::c_void), click.x, click.y) } {
+        trace(&format!("click {},{}", click.x, click.y));
+        if !unsafe { desktop_empty(click.x, click.y) } {
+            trace("  not empty desktop");
             last = None;
             continue;
         }
@@ -186,6 +197,7 @@ fn worker(rx: Receiver<Click>) {
                 && (click.x - prev.x).abs() <= cx
                 && (click.y - prev.y).abs() <= cy
             {
+                trace("  double, toggling");
                 unsafe { toggle_desktop() };
                 last = None;
                 continue;
@@ -195,11 +207,17 @@ fn worker(rx: Receiver<Click>) {
     }
 }
 
-/// True when the click focused the desktop and landed on wallpaper rather than an icon.
-unsafe fn desktop_empty(fg: HWND, x: i32, y: i32) -> bool {
-    // the click already proved it reached the desktop: focus moved to Progman / WorkerW, even when a live
-    // wallpaper (Wallpaper Engine) sits on top and is click-through
-    if !matches!(class_name(fg).as_str(), "Progman" | "WorkerW") {
+/// True when the click landed on desktop wallpaper rather than on an icon or an app window.
+unsafe fn desktop_empty(x: i32, y: i32) -> bool {
+    // Ask what is under the pointer instead of trusting the foreground window: after Show Desktop the
+    // foreground can stay on the app that was active before, while the desktop is what is now on screen.
+    let under = WindowFromPoint(POINT { x, y });
+    if under.0.is_null() {
+        return false;
+    }
+    let root = GetAncestor(under, GA_ROOT);
+    trace(&format!("  root={}", class_name(root)));
+    if !matches!(class_name(root).as_str(), "Progman" | "WorkerW") {
         return false;
     }
     let Some(list) = desktop_listview() else { return false };
@@ -287,10 +305,17 @@ unsafe fn class_name(hwnd: HWND) -> String {
 }
 
 unsafe fn toggle_desktop() {
+    crate::genie::show_desktop_animation();
     if let Ok(shell) = CoCreateInstance::<_, IShellDispatch4>(&Shell, None, CLSCTX_LOCAL_SERVER) {
-        if shell.ToggleDesktop().is_ok() {
-            return;
+        match shell.ToggleDesktop() {
+            Ok(()) => {
+                trace("  toggle com ok");
+                return;
+            }
+            Err(e) => trace(&format!("  toggle com failed: {e}")),
         }
+    } else {
+        trace("  shell com failed");
     }
     // the shell's own "show desktop" command, used when the COM object is unavailable
     if let Ok(tray) = FindWindowW(w!("Shell_TrayWnd"), None) {

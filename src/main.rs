@@ -814,6 +814,8 @@ Copy macdock.exe to a normal folder (for example %LOCALAPPDATA%\\Programs\\MacDo
     }
     let hwnd = dock::create_window();
     dropfiles::register(hwnd);
+    // a previous copy may have been killed while the genie kept Windows' minimize animation off
+    genie::restore_system_animation();
     let genie = cfg.genie.then(genie::Genie::new);
     let bar = cfg.menu_bar.then(|| menubar::MenuBar::new(menubar::create_window(), cfg.tray_icons, cfg.ai_usage, cfg.battery_percent));
     if cfg.menu_bar && cfg.ai_usage {
