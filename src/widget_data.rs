@@ -10,8 +10,11 @@ use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant, SystemTime};
 
 use tiny_skia::Pixmap;
+use windows::core::{w, Interface};
 use windows::Win32::Foundation::{HWND, LPARAM, WPARAM};
-use windows::Win32::UI::WindowsAndMessaging::{PostMessageW, WM_APP};
+use windows::Win32::UI::WindowsAndMessaging::{
+    FindWindowW, GetWindowTextW, GetWindowThreadProcessId, PostMessageW, WM_APP,
+};
 
 pub const WM_WIDGET_DATA: u32 = WM_APP + 7;
 
@@ -51,6 +54,9 @@ pub struct Media {
     pub artist: String,
     pub playing: bool,
     pub art: Option<Arc<Pixmap>>,
+    /// False for players that publish no media session (NetEase Cloud Music): the widget shows the song
+    /// but cannot offer working buttons.
+    pub controllable: bool,
 }
 
 static MEDIA: Mutex<Option<Media>> = Mutex::new(None);
@@ -62,7 +68,7 @@ static MEDIA_STARTED: OnceLock<()> = OnceLock::new();
 fn read_media(prev: Option<&Media>) -> Option<Media> {
     use windows::Media::Control::GlobalSystemMediaTransportControlsSessionPlaybackStatus as Playback;
     use windows::Storage::Streams::DataReader;
-    let s = crate::fly_cc::session()?;
+    let Some(s) = crate::fly_cc::session() else { return read_netease() };
     let p = s.TryGetMediaPropertiesAsync().ok()?.get().ok()?;
     let title = p.Title().ok()?.to_string();
     if title.is_empty() {
@@ -90,13 +96,68 @@ fn read_media(prev: Option<&Media>) -> Option<Media> {
             crate::gfx::image_bytes(&buf, 256).map(Arc::new)
         })(),
     };
-    Some(Media { title, artist, playing, art })
+    Some(Media { title, artist, playing, art, controllable: true })
+}
+
+/// NetEase Cloud Music does not publish a Windows media session, but its main window title is
+/// "song - artist" and its audio session tells whether it is playing, so at least the song shows.
+fn read_netease() -> Option<Media> {
+    let hwnd = unsafe { FindWindowW(w!("OrpheusBrowserHost"), None) }.ok()?;
+    let mut buf = [0u16; 512];
+    let n = unsafe { GetWindowTextW(hwnd, &mut buf) };
+    if n <= 0 {
+        return None;
+    }
+    let (title, artist) = netease_title(&String::from_utf16_lossy(&buf[..n as usize]))?;
+    let mut pid = 0u32;
+    unsafe { GetWindowThreadProcessId(hwnd, Some(&mut pid)) };
+    Some(Media { title, artist, playing: audio_active(pid), art: None, controllable: false })
+}
+
+fn netease_title(title: &str) -> Option<(String, String)> {
+    let (song, artist) = title.split_once(" - ")?;
+    let song = song.trim();
+    if song.is_empty() || song == "网易云音乐" {
+        return None;
+    }
+    Some((song.to_string(), artist.trim().to_string()))
+}
+
+/// Whether the process has an audio session in the Active state (something is actually playing).
+fn audio_active(pid: u32) -> bool {
+    use windows::Win32::Media::Audio::{
+        eMultimedia, eRender, AudioSessionStateActive, IAudioSessionControl2, IAudioSessionManager2, IMMDeviceEnumerator, MMDeviceEnumerator,
+    };
+    use windows::Win32::System::Com::{CoCreateInstance, CLSCTX_ALL};
+    let read = || -> Option<bool> {
+        let en: IMMDeviceEnumerator = unsafe { CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL) }.ok()?;
+        let dev = unsafe { en.GetDefaultAudioEndpoint(eRender, eMultimedia) }.ok()?;
+        let mgr: IAudioSessionManager2 = unsafe { dev.Activate(CLSCTX_ALL, None) }.ok()?;
+        let list = unsafe { mgr.GetSessionEnumerator() }.ok()?;
+        for i in 0..unsafe { list.GetCount() }.ok()? {
+            let s = unsafe { list.GetSession(i) }.ok()?;
+            let Ok(c2) = s.cast::<IAudioSessionControl2>() else { continue };
+            let Ok(session_pid) = (unsafe { c2.GetProcessId() }) else { continue };
+            if session_pid != pid {
+                continue;
+            }
+            return Some(unsafe { s.GetState() }.ok()? == AudioSessionStateActive);
+        }
+        Some(false)
+    };
+    read().unwrap_or(false)
 }
 
 fn same(a: &Option<Media>, b: &Option<Media>) -> bool {
     match (a, b) {
         (None, None) => true,
-        (Some(a), Some(b)) => a.title == b.title && a.artist == b.artist && a.playing == b.playing && a.art.is_some() == b.art.is_some(),
+        (Some(a), Some(b)) => {
+            a.title == b.title
+                && a.artist == b.artist
+                && a.playing == b.playing
+                && a.art.is_some() == b.art.is_some()
+                && a.controllable == b.controllable
+        }
         _ => false,
     }
 }
@@ -204,6 +265,60 @@ fn enc(s: &str) -> String {
         .collect()
 }
 
+fn has_cjk(s: &str) -> bool {
+    s.chars().any(|c| ('\u{3400}'..='\u{9FFF}').contains(&c))
+}
+
+/// The name as typed, then the last comma-separated part, then those without a 市/区/县 suffix
+/// ("江苏省,镇江市" reaches 镇江), because Open-Meteo's geocoder indexes bare city names.
+fn city_candidates(city: &str) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    let city = city.trim();
+    if city.is_empty() {
+        return out;
+    }
+    out.push(city.to_string());
+    if let Some(last) = city.rsplit([',', '，', ' ']).find(|p| !p.trim().is_empty()) {
+        let last = last.trim();
+        if !out.iter().any(|s| s == last) {
+            out.push(last.to_string());
+        }
+    }
+    let bases = out.clone();
+    for base in bases {
+        for suffix in ["市", "区", "县"] {
+            if let Some(s) = base.strip_suffix(suffix) {
+                if !s.is_empty() && !out.iter().any(|x| x == s) {
+                    out.push(s.to_string());
+                }
+            }
+        }
+    }
+    out
+}
+
+fn geocode(
+    get: &impl Fn(&str, &str) -> Result<serde_json::Value, String>,
+    city: &str,
+) -> Result<(f64, f64, String), String> {
+    let mut last = Err("city not found".to_string());
+    for name in city_candidates(city) {
+        let lang = if has_cjk(&name) { "zh" } else { "en" };
+        let g = get(
+            "geocoding-api.open-meteo.com",
+            &format!("/v1/search?name={}&count=1&language={lang}&format=json", enc(&name)),
+        )?;
+        let Some(r) = g["results"].get(0) else {
+            last = Err("city not found".to_string());
+            continue;
+        };
+        let Some(lat) = r["latitude"].as_f64() else { continue };
+        let Some(lon) = r["longitude"].as_f64() else { continue };
+        return Ok((lat, lon, r["name"].as_str().unwrap_or(&name).to_string()));
+    }
+    last
+}
+
 fn fetch_weather(city: &str) -> Result<Weather, String> {
     let get = |host: &str, path: &str| -> Result<serde_json::Value, String> {
         let (status, body) = crate::claude_oauth::get(host, path, "Accept: application/json\r\n")?;
@@ -212,10 +327,7 @@ fn fetch_weather(city: &str) -> Result<Weather, String> {
         }
         serde_json::from_str(&body).map_err(|_| "bad answer".to_string())
     };
-    let g = get("geocoding-api.open-meteo.com", &format!("/v1/search?name={}&count=1&language=en&format=json", enc(city.trim())))?;
-    let r = g["results"].get(0).ok_or("city not found")?;
-    let (lat, lon) = (r["latitude"].as_f64().ok_or("city not found")?, r["longitude"].as_f64().ok_or("city not found")?);
-    let place = r["name"].as_str().unwrap_or(city).to_string();
+    let (lat, lon, place) = geocode(&get, city.trim())?;
     let f = get(
         "api.open-meteo.com",
         &format!("/v1/forecast?latitude={lat:.3}&longitude={lon:.3}&current=temperature_2m,weather_code,is_day,precipitation&hourly=weather_code,precipitation_probability,precipitation&forecast_hours=13&daily=temperature_2m_max,temperature_2m_min&timezone=auto&forecast_days=1"),
@@ -433,6 +545,37 @@ mod tests {
         assert_eq!(enc("São"), "S%C3%A3o");
     }
 
+    #[test]
+    fn chinese_city_names() {
+        assert!(has_cjk("镇江"));
+        assert!(!has_cjk("Zhenjiang"));
+        assert_eq!(city_candidates("镇江"), vec!["镇江"]);
+        assert!(city_candidates("镇江市").contains(&"镇江".to_string()));
+        let c = city_candidates("江苏省,镇江市");
+        assert!(c.contains(&"江苏省,镇江市".to_string()));
+        assert!(c.contains(&"镇江市".to_string()));
+        assert!(c.contains(&"镇江".to_string()));
+    }
+
+    #[test]
+    fn netease_window_titles() {
+        assert_eq!(netease_title("心安之地 - 许嵩"), Some(("心安之地".into(), "许嵩".into())));
+        assert_eq!(netease_title("A - B - C"), Some(("A".into(), "B - C".into())));
+        assert_eq!(netease_title("网易云音乐"), None);
+        assert_eq!(netease_title("no separator"), None);
+    }
+
+    /// Live check of the NetEase fallback (cargo test netease_live -- --ignored --nocapture).
+    #[test]
+    #[ignore]
+    fn netease_live() {
+        com();
+        let m = read_netease().expect("NetEase window with a song");
+        println!("{} / {} playing={} controllable={}", m.title, m.artist, m.playing, m.controllable);
+        assert!(!m.title.is_empty());
+        assert!(!m.controllable);
+    }
+
     /// Live check against Open-Meteo (cargo test weather_live -- --ignored --nocapture).
     #[test]
     #[ignore]
@@ -440,5 +583,8 @@ mod tests {
         let w = fetch_weather("Tangerang").unwrap();
         println!("{w:?}");
         assert!(w.temp > -60.0 && w.temp < 60.0);
+        let z = fetch_weather("镇江").unwrap();
+        println!("{z:?}");
+        assert!(z.place.contains("镇江"));
     }
 }

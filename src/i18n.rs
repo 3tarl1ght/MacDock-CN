@@ -539,6 +539,8 @@ fn zh(s: &str) -> Option<&'static str> {
         "charging" => "充电中",
         "asleep" => "休眠",
         "Can't get the weather" => "无法获取天气",
+        "City not found" => "未找到该城市",
+        "NetEase Cloud Music" => "网易云音乐",
         "Clearing up soon" => "即将转晴",
         "Rain likely at" => "预计下雨",
         "Loading…" => "正在加载…",

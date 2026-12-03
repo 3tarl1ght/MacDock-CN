@@ -11,6 +11,17 @@ Each release on GitHub uses its section from this file as its notes.
 
 暂无。
 
+## [0.8.1] - 2026-12-03
+
+### 修复
+- 天气小组件支持中文城市名：「镇江」「镇江市」「江苏省,镇江市」都能查到，不再报 `city not found`。
+- 网易云音乐不发布 Windows 媒体会话，正在播放小组件以前一直显示「未在播放」。现在改为读取它的
+  窗口标题和音频会话，能显示歌名、歌手和播放状态；网易云音乐没有可供读取的进度接口，按钮控制也
+  不被系统支持，这两项暂时做不到。
+
+### 变更
+- 天气错误里的英文 `city not found` 改成中文「未找到该城市」。
+
 ## [0.8.0] - 2026-12-03
 
 ### 新增
@@ -401,7 +412,8 @@ First public release: a macOS-style dock (magnification, genie minimize and rest
 attention bounce, recent apps and a Downloads stack) and menu bar (battery, Wi-Fi, Control Center, tray icons and
 AI usage flyouts) for Windows 11, written in Rust.
 
-[Unreleased]: https://github.com/3tarl1ght/MacDock-CN/compare/v0.8.0...master
+[Unreleased]: https://github.com/3tarl1ght/MacDock-CN/compare/v0.8.1...master
+[0.8.1]: https://github.com/3tarl1ght/MacDock-CN/compare/v0.8.0...v0.8.1
 [0.8.0]: https://github.com/3tarl1ght/MacDock-CN/compare/v0.7.0...v0.8.0
 [0.7.0]: https://github.com/3tarl1ght/MacDock-CN/compare/v0.6.2-cn3...v0.7.0
 [0.6.2-cn3]: https://github.com/3tarl1ght/MacDock-CN/compare/v0.6.2-cn2...v0.6.2-cn3

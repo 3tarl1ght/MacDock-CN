@@ -953,9 +953,13 @@ impl Widgets {
             self.text_fit(pm, &m.title, 15.0, 700, WHITE, 0xFF, tx, y + pad + 6.0 * u, 0, tw);
             self.text_fit(pm, &m.artist, 13.0, 500, WHITE, 0xB0, tx, y + pad + 28.0 * u, 0, tw);
             let cy = y + h - pad - 20.0 * u;
-            self.media_button(pm, i, 0, tx + 16.0 * u, cy, 17.0, m.playing);
-            self.media_button(pm, i, 1, tx + 60.0 * u, cy, 22.0, m.playing);
-            self.media_button(pm, i, 2, tx + 104.0 * u, cy, 17.0, m.playing);
+            if m.controllable {
+                self.media_button(pm, i, 0, tx + 16.0 * u, cy, 17.0, m.playing);
+                self.media_button(pm, i, 1, tx + 60.0 * u, cy, 22.0, m.playing);
+                self.media_button(pm, i, 2, tx + 104.0 * u, cy, 17.0, m.playing);
+            } else {
+                self.text(pm, tr("NetEase Cloud Music"), 11.0, 500, WHITE, 0x70, tx, cy, 0);
+            }
             return;
         }
         if self.k(r) > 1.5 {
@@ -965,16 +969,22 @@ impl Widgets {
             self.text_fit(pm, &m.title, 16.0, 700, WHITE, 0xFF, x + w / 2.0, ty, 1, w - 2.0 * pad);
             self.text_fit(pm, &m.artist, 13.0, 500, WHITE, 0xB0, x + w / 2.0, ty + 22.0 * u, 1, w - 2.0 * pad);
             let cy = y + h - pad - 18.0 * u;
-            self.media_button(pm, i, 0, x + w / 2.0 - 56.0 * u, cy, 18.0, m.playing);
-            self.media_button(pm, i, 1, x + w / 2.0, cy, 24.0, m.playing);
-            self.media_button(pm, i, 2, x + w / 2.0 + 56.0 * u, cy, 18.0, m.playing);
+            if m.controllable {
+                self.media_button(pm, i, 0, x + w / 2.0 - 56.0 * u, cy, 18.0, m.playing);
+                self.media_button(pm, i, 1, x + w / 2.0, cy, 24.0, m.playing);
+                self.media_button(pm, i, 2, x + w / 2.0 + 56.0 * u, cy, 18.0, m.playing);
+            } else {
+                self.text(pm, tr("NetEase Cloud Music"), 11.0, 500, WHITE, 0x70, x + w / 2.0, cy, 1);
+            }
             return;
         }
         let side = 58.0 * u;
         art_or_note(self, pm, x + pad, y + pad, side);
-        let (bx, by) = (x + w - pad - 18.0 * u, y + pad + 18.0 * u);
-        dot(pm, bx, by, 18.0 * u, WHITE, 0x24);
-        self.media_button(pm, i, 1, bx, by, 15.0, m.playing);
+        if m.controllable {
+            let (bx, by) = (x + w - pad - 18.0 * u, y + pad + 18.0 * u);
+            dot(pm, bx, by, 18.0 * u, WHITE, 0x24);
+            self.media_button(pm, i, 1, bx, by, 15.0, m.playing);
+        }
         self.text_fit(pm, &m.title, 13.0, 700, WHITE, 0xFF, x + pad, y + h - pad - 38.0 * u, 0, w - 2.0 * pad);
         self.text_fit(pm, &m.artist, 12.0, 500, WHITE, 0xB0, x + pad, y + h - pad - 19.0 * u, 0, w - 2.0 * pad);
     }
@@ -1323,7 +1333,10 @@ impl Widgets {
         }
         let wx = match &d.weather[i] {
             None => return say(self, pm, &city, tr("Loading…")),
-            Some(Err(e)) => return say(self, pm, &city, &format!("{} ({e})", tr("Can't get the weather"))),
+            Some(Err(e)) => {
+                let e = if e == "city not found" { tr("City not found") } else { e.as_str() };
+                return say(self, pm, &city, &format!("{} ({e})", tr("Can't get the weather")));
+            }
             Some(Ok(wx)) => wx.clone(),
         };
         let (cond, pic) = widget_data::describe(wx.code);
@@ -1739,7 +1752,7 @@ mod tests {
         let mut t = SYSTEMTIME::default();
         (t.wYear, t.wMonth, t.wDay, t.wDayOfWeek, t.wHour, t.wMinute) = (2026, 12, 3, 4, 10, 9);
         let tasks = vec![(true, "拉伸".to_string()), (false, "回复 Dina 幻灯片的事".to_string()), (false, "买牛奶".to_string()), (false, "健身".to_string()), (false, "读书".to_string())];
-        let media = Some(Media { title: "Last Christmas".into(), artist: "Wham!".into(), playing: true, art: None });
+        let media = Some(Media { title: "Last Christmas".into(), artist: "Wham!".into(), playing: true, art: None, controllable: true });
         let notes = Arc::new("5 点前取快递。\n打电话给银行问年费的事。".to_string());
         Data { t, power: Some((64, false, false)), cpu: 0.23, mem: 0.58, dsk: 0.71, media, ai: None, notes, tasks, weather: vec![weather; n] }
     }
