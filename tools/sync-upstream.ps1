@@ -40,8 +40,7 @@ if ($LASTEXITCODE -ne 0) {
     Write-Host "合并冲突。按 README「跟随上游更新」处理这几处：" -ForegroundColor Yellow
     Write-Host "  Cargo.toml      版本号保持 <上游版本>-cn<N>"
     Write-Host "  CHANGELOG.md    两边都在顶部加小节，保留两段"
-    Write-Host "  README.md       中文版，保留并补译上游新增内容"
-    Write-Host "  README.upstream.md  用上游最新 README.md 整份替换"
+    Write-Host "  README.md       中文版，保留并补译上游新增内容（上游原文：git show upstream/$Branch:README.md）"
     Write-Host "  src/update.rs   更新源保留 3tarl1ght/MacDock-CN"
     Write-Host "  src/i18n.rs     上游新增的字符串补中文条目"
     exit 1

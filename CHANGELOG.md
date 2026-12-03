@@ -9,7 +9,14 @@ Each release on GitHub uses its section from this file as its notes.
 
 ## [Unreleased]
 
-暂无。上游的新改动同步进来后先记在这里，发版时再挪到对应版本小节。
+### 修复
+- 补齐界面里剩下的英文：编辑小组件的标题、列数、玻璃与位置选项，12 种小组件的名称，天气状况
+  （晴、多云、小雨等），系统小组件的「内存」「磁盘 C:」，以及设置里的「无线设备电量」。
+- 中文时长改成更紧凑的写法：整小时不再显示「00 分」，AI 用量弹层里的重置时间不再被截断。
+
+### 变更
+- README 全文重写，截图全部换成中文界面；移除上游英文截图、录屏和 `README.upstream.md`，
+  同步上游时用 `git show upstream/master:README.md` 对照英文原文。
 
 ## [0.6.2-cn3] - 2026-12-03
 
