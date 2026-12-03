@@ -14,7 +14,7 @@ use windows::Win32::Graphics::Gdi::*;
 use windows::Win32::Graphics::Imaging::*;
 use windows::Win32::System::Com::{CoCreateInstance, CLSCTX_INPROC_SERVER};
 use windows::Win32::UI::WindowsAndMessaging::{
-    EnumWindows, GetClassNameW, GetWindowRect, IsWindowVisible, SystemParametersInfoW, UpdateLayeredWindow, SPI_GETDESKWALLPAPER, SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS, ULW_ALPHA,
+    EnumChildWindows, EnumWindows, GetClassNameW, GetWindowRect, IsWindowVisible, SystemParametersInfoW, UpdateLayeredWindow, SPI_GETDESKWALLPAPER, SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS, ULW_ALPHA,
 };
 
 use crate::shell::wide;
@@ -227,6 +227,41 @@ fn desktop_shot() -> Option<(IWICBitmapSource, RECT)> {
     let (bmp, r) = render_desktop()?;
     *cache = Some((std::time::Instant::now(), SendBitmap(bmp.clone()), r));
     Some((bmp.cast().ok()?, r))
+}
+
+/// True when a live wallpaper app draws the desktop: Wallpaper Engine hosts a `WPEDesktop*` child window
+/// under Progman or WorkerW. Such an app changes the desktop without telling Windows, so the wallpaper
+/// fingerprint never moves and the glass has to be re-rendered on a timer instead.
+pub fn live_wallpaper() -> bool {
+    unsafe extern "system" fn child(h: HWND, l: LPARAM) -> BOOL {
+        let found = &mut *(l.0 as *mut bool);
+        if *found {
+            return true.into();
+        }
+        let mut c = [0u16; 32];
+        let n = GetClassNameW(h, &mut c) as usize;
+        if String::from_utf16_lossy(&c[..n]).starts_with("WPEDesktop") {
+            *found = true;
+        }
+        true.into()
+    }
+    unsafe extern "system" fn top(h: HWND, l: LPARAM) -> BOOL {
+        if *(l.0 as *mut bool) {
+            return true.into();
+        }
+        let mut c = [0u16; 16];
+        let n = GetClassNameW(h, &mut c) as usize;
+        let class = String::from_utf16_lossy(&c[..n]);
+        if class == "Progman" || class == "WorkerW" {
+            let _ = EnumChildWindows(h, Some(child), l);
+        }
+        true.into()
+    }
+    let mut found = false;
+    unsafe {
+        let _ = EnumWindows(Some(top), LPARAM(&mut found as *mut _ as isize));
+    }
+    found
 }
 
 /// The window the wallpaper is drawn in: Progman, or with an older live-wallpaper layout the bottom-most
@@ -1054,3 +1089,4 @@ pub fn d3d() -> Option<(windows::Win32::Graphics::Direct3D11::ID3D11Device, wind
         c.clone()
     })
 }
+

@@ -493,6 +493,10 @@ impl Dock {
         unsafe {
             SetTimer(self.hwnd, TIMER_REFRESH, 700, None);
             SetTimer(self.hwnd, TIMER_WALLPAPER, 30_000, None);
+            // Wallpaper Engine and other live wallpapers load after login and can be a few seconds behind us:
+            // look again while they start instead of showing the plain Windows wallpaper until the next check.
+            self.wall_settle = 4;
+            SetTimer(self.hwnd, TIMER_WALLPAPER_SETTLE, 1200, None);
             if self.cfg.auto_hide {
                 SetTimer(self.hwnd, TIMER_EDGE, 60, None);
             }
@@ -742,13 +746,16 @@ impl Dock {
     fn reload_frost_if_changed(&mut self) -> bool {
         // Rendering the desktop to compare cost ~40 ms per dock every 30 s. Do it only when the wallpaper's
         // fingerprint moved, and every 10th check anyway (5 min) for a live wallpaper app drawing on the desktop.
+        // A live wallpaper changes the desktop without touching that fingerprint, and it can sit on the plain
+        // Windows wallpaper while it loads or while it is paused: look every check then (30 s), not every 5 min.
+        let quiet = if gfx::live_wallpaper() { 1 } else { 10 };
         let sig = gfx::wallpaper_sig();
-        if sig == self.wall_sig.0 && self.wall_sig.1 < 10 {
+        if sig == self.wall_sig.0 && self.wall_sig.1 < quiet {
             self.wall_sig.1 += 1;
             return false;
         }
         // just moved: look once more next time too, in case this render caught the new picture mid fade
-        self.wall_sig = (sig, if sig == self.wall_sig.0 { 0 } else { 10 });
+        self.wall_sig = (sig, if sig == self.wall_sig.0 { 0 } else { quiet });
         let fh = (240.0 * self.screen_h / self.screen_w).round().max(1.0) as u32;
         let now = gfx::wallpaper_on(Some(self.display.rect), 240, fh);
         let changed = now.as_ref().map(|p| p.data()) != self.frost.as_ref().map(|p| p.data());
@@ -796,6 +803,9 @@ impl Dock {
             self.awake = false;
             self.surface = None; // its pixels are big; it comes back on the next frame
         } else {
+            // the live wallpaper may have been paused with the game and has just resumed: read it again
+            gfx::forget_desktop();
+            self.load_frost();
             self.wake();
         }
     }
