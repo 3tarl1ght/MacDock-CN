@@ -11,6 +11,13 @@ Each release on GitHub uses its section from this file as its notes.
 
 暂无。
 
+## [0.8.3] - 2026-12-03
+
+### 修复
+- 双击桌面显示桌面后，第二次双击仍然不能恢复窗口：不再调用 Windows 的 `ToggleDesktop`（在这台机器
+  上它只最小化、不还原），改为第一次双击时记下被最小化的窗口，第二次双击逐个恢复，并把焦点还给
+  原来的窗口。显示和恢复时仍然会播放系统的窗口动画。
+
 ## [0.8.2] - 2026-12-03
 
 ### 修复
@@ -426,7 +433,8 @@ First public release: a macOS-style dock (magnification, genie minimize and rest
 attention bounce, recent apps and a Downloads stack) and menu bar (battery, Wi-Fi, Control Center, tray icons and
 AI usage flyouts) for Windows 11, written in Rust.
 
-[Unreleased]: https://github.com/3tarl1ght/MacDock-CN/compare/v0.8.2...master
+[Unreleased]: https://github.com/3tarl1ght/MacDock-CN/compare/v0.8.3...master
+[0.8.3]: https://github.com/3tarl1ght/MacDock-CN/compare/v0.8.2...v0.8.3
 [0.8.2]: https://github.com/3tarl1ght/MacDock-CN/compare/v0.8.1...v0.8.2
 [0.8.1]: https://github.com/3tarl1ght/MacDock-CN/compare/v0.8.0...v0.8.1
 [0.8.0]: https://github.com/3tarl1ght/MacDock-CN/compare/v0.7.0...v0.8.0

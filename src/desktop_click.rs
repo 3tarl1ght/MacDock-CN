@@ -7,11 +7,9 @@ use std::sync::mpsc::{self, Receiver, Sender};
 use std::sync::OnceLock;
 
 use windows::core::w;
-use windows::Win32::Foundation::{CloseHandle, HINSTANCE, HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
+use windows::Win32::Foundation::{BOOL, CloseHandle, HINSTANCE, HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
+use windows::Win32::Graphics::Dwm::{DwmGetWindowAttribute, DWMWA_CLOAKED};
 use windows::Win32::Graphics::Gdi::ScreenToClient;
-use windows::Win32::System::Com::{
-    CoCreateInstance, CoInitializeEx, CLSCTX_LOCAL_SERVER, COINIT_APARTMENTTHREADED,
-};
 use windows::Win32::System::Diagnostics::Debug::{ReadProcessMemory, WriteProcessMemory};
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::System::Memory::{
@@ -22,13 +20,14 @@ use windows::Win32::System::Threading::{
     GetCurrentThreadId, OpenProcess, PROCESS_QUERY_INFORMATION, PROCESS_VM_OPERATION, PROCESS_VM_READ, PROCESS_VM_WRITE,
 };
 use windows::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, GetDoubleClickTime, VK_CONTROL, VK_MENU, VK_SHIFT};
-use windows::Win32::UI::Shell::{IShellDispatch4, Shell};
 use windows::Win32::UI::WindowsAndMessaging::{
-    CallNextHookEx, DispatchMessageW, FindWindowExW, FindWindowW, GetAncestor, GetClassNameW, GetMessageW,
-    GetShellWindow, GetSystemMetrics, GetWindowRect, GetWindowThreadProcessId, PeekMessageW, PostMessageW,
-    PostThreadMessageW, SendMessageTimeoutW, SendMessageW, SetWindowsHookExW, TranslateMessage, UnhookWindowsHookEx,
-    WindowFromPoint, GA_ROOT, HC_ACTION, MSG, MSLLHOOKSTRUCT, PM_NOREMOVE, SM_CXDOUBLECLK, SM_CYDOUBLECLK,
-    SMTO_ABORTIFHUNG, WH_MOUSE_LL, WM_COMMAND, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEMOVE, WM_QUIT,
+    CallNextHookEx, DispatchMessageW, EnumWindows, FindWindowExW, GetAncestor, GetClassNameW, GetForegroundWindow,
+    GetMessageW, GetShellWindow, GetSystemMetrics, GetWindowLongW, GetWindowRect, GetWindowTextLengthW,
+    GetWindowThreadProcessId, IsHungAppWindow, IsIconic, IsWindow, IsWindowVisible, PeekMessageW, PostThreadMessageW,
+    SendMessageTimeoutW, SendMessageW, SetForegroundWindow, SetWindowsHookExW, ShowWindowAsync, TranslateMessage,
+    UnhookWindowsHookEx, WindowFromPoint, GA_ROOT, GWL_EXSTYLE, HC_ACTION, MSG, MSLLHOOKSTRUCT, PM_NOREMOVE,
+    SM_CXDOUBLECLK, SM_CYDOUBLECLK, SMTO_ABORTIFHUNG, SW_MINIMIZE, SW_RESTORE, WH_MOUSE_LL, WM_LBUTTONDOWN,
+    WM_LBUTTONUP, WM_MOUSEMOVE, WM_QUIT, WS_EX_TOOLWINDOW,
 };
 
 /// LVM_HITTEST (LVM_FIRST + 18): fills LVHITTESTINFO.iItem, -1 when the point is not on an icon.
@@ -51,6 +50,17 @@ struct Click {
     x: i32,
     y: i32,
     tick: u64,
+}
+
+/// Windows the double-click minimized, and what had focus, so the second double-click can put them back.
+struct Desk {
+    wins: Vec<isize>,
+    fg: isize,
+}
+
+struct EnumCtx {
+    wins: Vec<isize>,
+    include_own: bool,
 }
 
 thread_local! {
@@ -174,10 +184,8 @@ fn trace(msg: &str) {
 }
 
 fn worker(rx: Receiver<Click>) {
-    unsafe {
-        let _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED);
-    }
     let mut last: Option<Click> = None;
+    let mut desk: Option<Desk> = None;
     while let Ok(click) = rx.recv() {
         if !ENABLED.load(Ordering::Relaxed) {
             last = None;
@@ -197,8 +205,20 @@ fn worker(rx: Receiver<Click>) {
                 && (click.x - prev.x).abs() <= cx
                 && (click.y - prev.y).abs() <= cy
             {
-                trace("  double, toggling");
-                unsafe { toggle_desktop() };
+                match desk.take() {
+                    Some(d) => {
+                        trace("  double, restoring");
+                        unsafe { restore_desktop(&d) };
+                    }
+                    None => {
+                        trace("  double, minimizing");
+                        unsafe { crate::genie::show_desktop_animation() };
+                        let d = unsafe { minimize_desktop(false) };
+                        if !d.wins.is_empty() {
+                            desk = Some(d);
+                        }
+                    }
+                }
                 last = None;
                 continue;
             }
@@ -304,21 +324,126 @@ unsafe fn class_name(hwnd: HWND) -> String {
     String::from_utf16_lossy(&buf[..n])
 }
 
-unsafe fn toggle_desktop() {
-    crate::genie::show_desktop_animation();
-    if let Ok(shell) = CoCreateInstance::<_, IShellDispatch4>(&Shell, None, CLSCTX_LOCAL_SERVER) {
-        match shell.ToggleDesktop() {
-            Ok(()) => {
-                trace("  toggle com ok");
-                return;
-            }
-            Err(e) => trace(&format!("  toggle com failed: {e}")),
+/// Minimizes every ordinary top-level window that is on screen, which is what Show Desktop looks like, and
+/// remembers them. The shell's `ToggleDesktop` (and `Win+D` on this build) only minimizes and does not bring
+/// the windows back, so the second double-click restores this list instead of calling the shell again.
+unsafe fn minimize_desktop(include_own: bool) -> Desk {
+    unsafe extern "system" fn each(h: HWND, l: LPARAM) -> BOOL {
+        let ctx = &mut *(l.0 as *mut EnumCtx);
+        if !IsWindowVisible(h).as_bool() || IsIconic(h).as_bool() {
+            return true.into();
         }
-    } else {
-        trace("  shell com failed");
+        if IsHungAppWindow(h).as_bool() {
+            return true.into(); // GetWindowTextLengthW would wait for it
+        }
+        if (GetWindowLongW(h, GWL_EXSTYLE) as u32) & WS_EX_TOOLWINDOW.0 != 0 {
+            return true.into();
+        }
+        let mut pid = 0u32;
+        GetWindowThreadProcessId(h, Some(&mut pid));
+        if (!ctx.include_own && pid == std::process::id()) || GetWindowTextLengthW(h) == 0 {
+            return true.into();
+        }
+        if matches!(class_name(h).as_str(), "Progman" | "WorkerW" | "Shell_TrayWnd" | "Shell_SecondaryTrayWnd") {
+            return true.into();
+        }
+        let mut cloaked = 0u32;
+        let _ = DwmGetWindowAttribute(h, DWMWA_CLOAKED, &mut cloaked as *mut _ as *mut _, 4);
+        if cloaked != 0 {
+            return true.into(); // a suspended UWP app, not something the user can see
+        }
+        ctx.wins.push(h.0 as isize);
+        true.into()
     }
-    // the shell's own "show desktop" command, used when the COM object is unavailable
-    if let Ok(tray) = FindWindowW(w!("Shell_TrayWnd"), None) {
-        let _ = PostMessageW(tray, WM_COMMAND, WPARAM(419), LPARAM(0));
+    let mut ctx = EnumCtx { wins: Vec::new(), include_own };
+    let _ = EnumWindows(Some(each), LPARAM(&mut ctx as *mut _ as isize));
+    let fg = GetForegroundWindow().0 as isize;
+    for &h in &ctx.wins {
+        let _ = ShowWindowAsync(HWND(h as *mut _), SW_MINIMIZE);
+    }
+    trace(&format!("  minimized {}", ctx.wins.len()));
+    Desk { wins: ctx.wins, fg }
+}
+
+unsafe fn restore_desktop(d: &Desk) {
+    crate::genie::show_desktop_animation();
+    for &h in &d.wins {
+        let hwnd = HWND(h as *mut _);
+        if IsWindow(hwnd).as_bool() && IsIconic(hwnd).as_bool() {
+            let _ = ShowWindowAsync(hwnd, SW_RESTORE);
+        }
+    }
+    if d.fg != 0 {
+        let _ = SetForegroundWindow(HWND(d.fg as *mut _));
+    }
+    trace(&format!("  restored {}", d.wins.len()));
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::time::Duration;
+    use windows::core::w;
+    use windows::Win32::System::LibraryLoader::GetModuleHandleW;
+    use windows::Win32::Graphics::Gdi::UpdateWindow;
+    use windows::Win32::UI::WindowsAndMessaging::{
+        CreateWindowExW, DefWindowProcW, DestroyWindow, IsIconic, RegisterClassW, ShowWindow, SW_SHOW,
+        WINDOW_EX_STYLE, WNDCLASSW, WS_OVERLAPPEDWINDOW, WS_VISIBLE, PM_REMOVE,
+    };
+
+    unsafe extern "system" fn proc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT {
+        DefWindowProcW(h, m, w, l)
+    }
+
+    unsafe fn pump(ms: u64) {
+        let end = std::time::Instant::now() + Duration::from_millis(ms);
+        let mut msg = MSG::default();
+        while std::time::Instant::now() < end {
+            while PeekMessageW(&mut msg, HWND::default(), 0, 0, PM_REMOVE).as_bool() {
+                let _ = TranslateMessage(&msg);
+                DispatchMessageW(&msg);
+            }
+            std::thread::sleep(Duration::from_millis(10));
+        }
+    }
+
+    /// cargo test --release toggle_restores -- --ignored --nocapture
+    #[test]
+    #[ignore]
+    fn toggle_restores() {
+        unsafe {
+            let hinst = GetModuleHandleW(None).unwrap();
+            let wc = WNDCLASSW { lpfnWndProc: Some(proc), hInstance: hinst.into(), lpszClassName: w!("MacDockToggleTest"), ..Default::default() };
+            assert_ne!(RegisterClassW(&wc), 0);
+            let h = CreateWindowExW(
+                WINDOW_EX_STYLE(0),
+                w!("MacDockToggleTest"),
+                w!("MacDockToggleTest"),
+                WS_OVERLAPPEDWINDOW | WS_VISIBLE,
+                80,
+                80,
+                420,
+                300,
+                None,
+                None,
+                HINSTANCE(hinst.0),
+                None,
+            )
+            .unwrap();
+            let _ = ShowWindow(h, SW_SHOW);
+            let _ = UpdateWindow(h);
+            std::thread::sleep(Duration::from_millis(400));
+            assert!(!IsIconic(h).as_bool());
+            let d = minimize_desktop(true);
+            pump(1200);
+            let first = IsIconic(h).as_bool();
+            restore_desktop(&d);
+            pump(1200);
+            let second = IsIconic(h).as_bool();
+            eprintln!("first={first} second={second}");
+            let _ = DestroyWindow(h);
+            assert!(first, "the test window did not minimize");
+            assert!(!second, "restore_desktop did not restore the window");
+        }
     }
 }
