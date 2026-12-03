@@ -34,6 +34,8 @@ pub struct Config {
     pub window_fan: bool,
     /// A tap of the Windows key opens Spotlight instead of Start.
     pub win_spotlight: bool,
+    /// Double-clicking empty desktop wallpaper shows the desktop; double-click again restores the windows.
+    pub desktop_double_click: bool,
     /// Christmas touches (snow, festive dock dots, calendar countdown): "auto" (December only), "on", "off"
     pub seasonal: String,
     /// snow drifting through the menu bar while the Christmas theme is on
@@ -151,6 +153,7 @@ impl Default for Config {
             show_recents: false,
             window_fan: true,
             win_spotlight: false,
+            desktop_double_click: false,
             seasonal: "auto".into(),
             snow: true,
             downloads_stack: true,
@@ -227,6 +230,7 @@ impl Config {
         b("ShowRecents", &mut c.show_recents);
         b("WindowFan", &mut c.window_fan);
         b("WinKeySpotlight", &mut c.win_spotlight);
+        b("DesktopDoubleClick", &mut c.desktop_double_click);
         b("Snow", &mut c.snow);
         b("DownloadsStack", &mut c.downloads_stack);
         b("DockBatteries", &mut c.dock_batteries);
@@ -314,6 +318,7 @@ impl Config {
             "ShowRecents": self.show_recents,
             "WindowFan": self.window_fan,
             "WinKeySpotlight": self.win_spotlight,
+            "DesktopDoubleClick": self.desktop_double_click,
             "Seasonal": self.seasonal,
             "Snow": self.snow,
             "DownloadsStack": self.downloads_stack,

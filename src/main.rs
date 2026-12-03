@@ -7,6 +7,7 @@
 mod backdrop;
 mod badges;
 mod config;
+mod desktop_click;
 mod display;
 mod dock;
 mod dock_snow;
@@ -376,6 +377,7 @@ impl App {
                 }
                 let c = self.dock.config().clone();
                 match k {
+                    Key::DesktopClick => desktop_click::set_enabled(c.desktop_double_click),
                     Key::WinSpotlight => winkey::set(c.win_spotlight),
                     Key::Genie => {
                         if c.genie && self.genie.is_none() {
@@ -839,6 +841,7 @@ Copy macdock.exe to a normal folder (for example %LOCALAPPDATA%\\Programs\\MacDo
     }
     winkey::set(app.dock.config().win_spotlight);
     snow::set(app.dock.config().snowing());
+    desktop_click::set_enabled(app.dock.config().desktop_double_click);
     update::cleanup();
     update::start();
     hang::watch(hwnd);

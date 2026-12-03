@@ -1,0 +1,299 @@
+//! Double-clicking empty desktop wallpaper toggles Show Desktop, like macOS' "click wallpaper to reveal
+//! desktop". The low-level hook only observes; the decision (empty area? second click?) happens on a worker
+//! thread, so a slow query never stalls the input path.
+
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
+use std::sync::mpsc::{self, Receiver, Sender};
+use std::sync::OnceLock;
+
+use windows::core::w;
+use windows::Win32::Foundation::{CloseHandle, HINSTANCE, HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
+use windows::Win32::Graphics::Gdi::ScreenToClient;
+use windows::Win32::System::Com::{
+    CoCreateInstance, CoInitializeEx, CLSCTX_LOCAL_SERVER, COINIT_APARTMENTTHREADED,
+};
+use windows::Win32::System::Diagnostics::Debug::{ReadProcessMemory, WriteProcessMemory};
+use windows::Win32::System::LibraryLoader::GetModuleHandleW;
+use windows::Win32::System::Memory::{
+    VirtualAllocEx, VirtualFreeEx, MEM_COMMIT, MEM_RELEASE, MEM_RESERVE, PAGE_READWRITE,
+};
+use windows::Win32::System::SystemInformation::GetTickCount64;
+use windows::Win32::System::Threading::{
+    GetCurrentThreadId, OpenProcess, PROCESS_QUERY_INFORMATION, PROCESS_VM_OPERATION, PROCESS_VM_READ, PROCESS_VM_WRITE,
+};
+use windows::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, GetDoubleClickTime, VK_CONTROL, VK_MENU, VK_SHIFT};
+use windows::Win32::UI::Shell::{IShellDispatch4, Shell};
+use windows::Win32::UI::WindowsAndMessaging::{
+    CallNextHookEx, DispatchMessageW, FindWindowExW, FindWindowW, GetClassNameW, GetForegroundWindow, GetMessageW,
+    GetShellWindow, GetSystemMetrics, GetWindowRect, GetWindowThreadProcessId, PeekMessageW, PostMessageW,
+    PostThreadMessageW, SendMessageTimeoutW, SendMessageW, SetWindowsHookExW, TranslateMessage, UnhookWindowsHookEx,
+    HC_ACTION, MSG, MSLLHOOKSTRUCT, PM_NOREMOVE, SM_CXDOUBLECLK, SM_CYDOUBLECLK, SMTO_ABORTIFHUNG, WH_MOUSE_LL,
+    WM_COMMAND, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEMOVE, WM_QUIT,
+};
+
+/// LVM_HITTEST (LVM_FIRST + 18): fills LVHITTESTINFO.iItem, -1 when the point is not on an icon.
+const LVM_HITTEST: u32 = 0x1012;
+/// LVM_GETITEMCOUNT; used when the hit test itself cannot be answered.
+const LVM_GETITEMCOUNT: u32 = 0x1004;
+/// POINT + flags + iItem + iSubItem + iGroup (+ the Vista cColumns / puColumns tail); 64 bytes is plenty.
+const HITTEST_SIZE: usize = 64;
+/// offset of LVHITTESTINFO.iItem
+const HITTEST_ITEM: usize = 12;
+
+/// The setting is off by default; the hook only exists while it is on.
+static ENABLED: AtomicBool = AtomicBool::new(false);
+static HOOK_RUNNING: AtomicBool = AtomicBool::new(false);
+static HOOK_THREAD: AtomicU32 = AtomicU32::new(0);
+static CLICKS: OnceLock<Sender<Click>> = OnceLock::new();
+
+#[derive(Clone, Copy)]
+struct Click {
+    x: i32,
+    y: i32,
+    tick: u64,
+    /// the foreground window right after the click; the desktop is Progman / WorkerW
+    fg: isize,
+}
+
+thread_local! {
+    static DOWN: std::cell::Cell<Option<(i32, i32, u64)>> = std::cell::Cell::new(None);
+    static MOVED: std::cell::Cell<bool> = std::cell::Cell::new(false);
+}
+
+pub fn set_enabled(on: bool) {
+    let was = ENABLED.swap(on, Ordering::Relaxed);
+    if on && !was {
+        start();
+    } else if !on && was {
+        stop();
+    }
+}
+
+fn start() {
+    if HOOK_RUNNING.swap(true, Ordering::Relaxed) {
+        return;
+    }
+    CLICKS.get_or_init(|| {
+        let (tx, rx) = mpsc::channel();
+        let _ = std::thread::Builder::new()
+            .name("desktop-click".into())
+            .spawn(move || worker(rx));
+        tx
+    });
+    let _ = std::thread::Builder::new().name("desktop-click-hook".into()).spawn(|| unsafe {
+        let tid = GetCurrentThreadId();
+        HOOK_THREAD.store(tid, Ordering::Relaxed);
+        // make sure the thread has a message queue before anyone posts WM_QUIT to it
+        let mut msg = MSG::default();
+        let _ = PeekMessageW(&mut msg, None, 0, 0, PM_NOREMOVE);
+        let hook = SetWindowsHookExW(
+            WH_MOUSE_LL,
+            Some(hook_proc),
+            HINSTANCE::from(GetModuleHandleW(None).unwrap_or_default()),
+            0,
+        );
+        if let Ok(hook) = hook {
+            if !ENABLED.load(Ordering::Relaxed) {
+                let _ = UnhookWindowsHookEx(hook);
+                HOOK_THREAD.store(0, Ordering::Relaxed);
+                HOOK_RUNNING.store(false, Ordering::Relaxed);
+                return;
+            }
+            while GetMessageW(&mut msg, None, 0, 0).as_bool() {
+                let _ = TranslateMessage(&msg);
+                DispatchMessageW(&msg);
+            }
+            let _ = UnhookWindowsHookEx(hook);
+        }
+        HOOK_THREAD.store(0, Ordering::Relaxed);
+        HOOK_RUNNING.store(false, Ordering::Relaxed);
+    });
+}
+
+fn stop() {
+    let tid = HOOK_THREAD.load(Ordering::Relaxed);
+    if tid != 0 {
+        unsafe {
+            let _ = PostThreadMessageW(tid, WM_QUIT, WPARAM(0), LPARAM(0));
+        }
+    }
+}
+
+/// A click is only a candidate when it did not turn into a drag, was short, and no modifier was held.
+unsafe extern "system" fn hook_proc(code: i32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
+    if code == HC_ACTION as i32 {
+        let ms = &*(lparam.0 as *const MSLLHOOKSTRUCT);
+        match wparam.0 as u32 {
+            WM_LBUTTONDOWN => {
+                DOWN.with(|d| d.set(Some((ms.pt.x, ms.pt.y, GetTickCount64()))));
+                MOVED.with(|m| m.set(false));
+            }
+            WM_MOUSEMOVE => {
+                if let Some((x, y, _)) = DOWN.with(|d| d.get()) {
+                    if (ms.pt.x - x).abs() > 4 || (ms.pt.y - y).abs() > 4 {
+                        MOVED.with(|m| m.set(true));
+                    }
+                }
+            }
+            WM_LBUTTONUP => {
+                let down = DOWN.with(|d| d.replace(None));
+                if let Some((x, y, tick)) = down {
+                    let now = GetTickCount64();
+                    let clean = !MOVED.with(|m| m.get())
+                        && now.saturating_sub(tick) <= 450
+                        && (ms.pt.x - x).abs() <= 4
+                        && (ms.pt.y - y).abs() <= 4;
+                    if clean && ENABLED.load(Ordering::Relaxed) && !modifiers_down() {
+                        if let Some(tx) = CLICKS.get() {
+                            let _ = tx.send(Click { x: ms.pt.x, y: ms.pt.y, tick: now, fg: GetForegroundWindow().0 as isize });
+                        }
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+    CallNextHookEx(None, code, wparam, lparam)
+}
+
+fn modifiers_down() -> bool {
+    unsafe {
+        [VK_CONTROL, VK_MENU, VK_SHIFT]
+            .iter()
+            .any(|k| (GetAsyncKeyState(k.0 as i32) as u16 & 0x8000) != 0)
+    }
+}
+
+fn worker(rx: Receiver<Click>) {
+    unsafe {
+        let _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED);
+    }
+    let mut last: Option<Click> = None;
+    while let Ok(click) = rx.recv() {
+        if !ENABLED.load(Ordering::Relaxed) {
+            last = None;
+            continue;
+        }
+        if !unsafe { desktop_empty(HWND(click.fg as *mut core::ffi::c_void), click.x, click.y) } {
+            last = None;
+            continue;
+        }
+        let double_click_ms = unsafe { GetDoubleClickTime() } as u64;
+        let cx = unsafe { GetSystemMetrics(SM_CXDOUBLECLK) } / 2;
+        let cy = unsafe { GetSystemMetrics(SM_CYDOUBLECLK) } / 2;
+        if let Some(prev) = last {
+            if click.tick.saturating_sub(prev.tick) <= double_click_ms
+                && (click.x - prev.x).abs() <= cx
+                && (click.y - prev.y).abs() <= cy
+            {
+                unsafe { toggle_desktop() };
+                last = None;
+                continue;
+            }
+        }
+        last = Some(click);
+    }
+}
+
+/// True when the click focused the desktop and landed on wallpaper rather than an icon.
+unsafe fn desktop_empty(fg: HWND, x: i32, y: i32) -> bool {
+    // the click already proved it reached the desktop: focus moved to Progman / WorkerW, even when a live
+    // wallpaper (Wallpaper Engine) sits on top and is click-through
+    if !matches!(class_name(fg).as_str(), "Progman" | "WorkerW") {
+        return false;
+    }
+    let Some(list) = desktop_listview() else { return false };
+    if !inside_window(list, POINT { x, y }) {
+        return false;
+    }
+    match icon_at(list, POINT { x, y }) {
+        Some(false) => true,
+        Some(true) => false,
+        None => SendMessageW(list, LVM_GETITEMCOUNT, WPARAM(0), LPARAM(0)).0 == 0,
+    }
+}
+
+/// The icon list under Progman's SHELLDLL_DefView (or under a WorkerW when Explorer parks it there).
+unsafe fn desktop_listview() -> Option<HWND> {
+    let progman = GetShellWindow();
+    if !progman.0.is_null() {
+        if let Some(list) = listview_under(progman) {
+            return Some(list);
+        }
+    }
+    let mut after = HWND::default();
+    while let Ok(worker) = FindWindowExW(None, after, w!("WorkerW"), None) {
+        if let Some(list) = listview_under(worker) {
+            return Some(list);
+        }
+        after = worker;
+    }
+    None
+}
+
+unsafe fn listview_under(parent: HWND) -> Option<HWND> {
+    let defview = FindWindowExW(parent, None, w!("SHELLDLL_DefView"), None).ok()?;
+    FindWindowExW(defview, None, w!("SysListView32"), None).ok()
+}
+
+unsafe fn inside_window(hwnd: HWND, pt: POINT) -> bool {
+    let mut rect = RECT::default();
+    if GetWindowRect(hwnd, &mut rect).is_err() {
+        return false;
+    }
+    pt.x >= rect.left && pt.x < rect.right && pt.y >= rect.top && pt.y < rect.bottom
+}
+
+/// Some(true) = an icon is there, Some(false) = empty wallpaper, None = could not ask.
+unsafe fn icon_at(hwnd: HWND, screen: POINT) -> Option<bool> {
+    let mut pid = 0u32;
+    GetWindowThreadProcessId(hwnd, Some(&mut pid));
+    if pid == 0 {
+        return None;
+    }
+    let process = OpenProcess(
+        PROCESS_VM_OPERATION | PROCESS_VM_READ | PROCESS_VM_WRITE | PROCESS_QUERY_INFORMATION,
+        false,
+        pid,
+    )
+    .ok()?;
+    let remote = VirtualAllocEx(process, None, HITTEST_SIZE, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE);
+    if remote.is_null() {
+        let _ = CloseHandle(process);
+        return None;
+    }
+    let mut pt = screen;
+    let _ = ScreenToClient(hwnd, &mut pt);
+    let mut result = None;
+    if WriteProcessMemory(process, remote, &pt as *const POINT as *const _, std::mem::size_of::<POINT>(), None).is_ok() {
+        let mut hit = 0usize;
+        let sent = SendMessageTimeoutW(hwnd, LVM_HITTEST, WPARAM(0), LPARAM(remote as isize), SMTO_ABORTIFHUNG, 120, Some(&mut hit));
+        let mut item: i32 = -1;
+        if sent.0 != 0
+            && ReadProcessMemory(process, remote.add(HITTEST_ITEM), &mut item as *mut i32 as *mut _, 4, None).is_ok()
+        {
+            result = Some(item >= 0);
+        }
+    }
+    let _ = VirtualFreeEx(process, remote, 0, MEM_RELEASE);
+    let _ = CloseHandle(process);
+    result
+}
+
+unsafe fn class_name(hwnd: HWND) -> String {
+    let mut buf = [0u16; 128];
+    let n = GetClassNameW(hwnd, &mut buf) as usize;
+    String::from_utf16_lossy(&buf[..n])
+}
+
+unsafe fn toggle_desktop() {
+    if let Ok(shell) = CoCreateInstance::<_, IShellDispatch4>(&Shell, None, CLSCTX_LOCAL_SERVER) {
+        if shell.ToggleDesktop().is_ok() {
+            return;
+        }
+    }
+    // the shell's own "show desktop" command, used when the COM object is unavailable
+    if let Ok(tray) = FindWindowW(w!("Shell_TrayWnd"), None) {
+        let _ = PostMessageW(tray, WM_COMMAND, WPARAM(419), LPARAM(0));
+    }
+}

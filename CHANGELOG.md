@@ -9,7 +9,13 @@ Each release on GitHub uses its section from this file as its notes.
 
 ## [Unreleased]
 
-暂无。原项目的新改动同步进来后先记在这里，发版时再挪到对应版本小节。
+暂无。
+
+## [0.8.0] - 2026-12-03
+
+### 新增
+- 双击桌面空白处显示桌面，再双击还原窗口（设置 → 菜单栏与桌面，默认关闭）。只认桌面图标的空白
+  区域，双击图标不会触发；实时壁纸（Wallpaper Engine 等）盖在桌面上时也能用。
 
 ## [0.7.0] - 2026-12-03
 
@@ -395,7 +401,8 @@ First public release: a macOS-style dock (magnification, genie minimize and rest
 attention bounce, recent apps and a Downloads stack) and menu bar (battery, Wi-Fi, Control Center, tray icons and
 AI usage flyouts) for Windows 11, written in Rust.
 
-[Unreleased]: https://github.com/3tarl1ght/MacDock-CN/compare/v0.7.0...master
+[Unreleased]: https://github.com/3tarl1ght/MacDock-CN/compare/v0.8.0...master
+[0.8.0]: https://github.com/3tarl1ght/MacDock-CN/compare/v0.7.0...v0.8.0
 [0.7.0]: https://github.com/3tarl1ght/MacDock-CN/compare/v0.6.2-cn3...v0.7.0
 [0.6.2-cn3]: https://github.com/3tarl1ght/MacDock-CN/compare/v0.6.2-cn2...v0.6.2-cn3
 [0.6.2-cn2]: https://github.com/3tarl1ght/MacDock-CN/releases/tag/v0.6.2-cn2

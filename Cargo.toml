@@ -1,6 +1,6 @@
 [package]
 name = "macdock"
-version = "0.7.0"
+version = "0.8.0"
 edition = "2021"
 description = "macOS 风格的 Windows 11 程序坞与菜单栏（简体中文）"
 license = "MIT"
@@ -60,6 +60,8 @@ features = [
     "Win32_Media_Audio_Endpoints",
     "Win32_System_Wmi", "Win32_System_DataExchange",
     "Win32_System_Diagnostics_Debug", "Win32_System_Kernel",
+    "Win32_System_Memory",
+    "Win32_Graphics_Gdi",
     "Win32_System_Rpc",
     "Foundation",
     "Media_Control",

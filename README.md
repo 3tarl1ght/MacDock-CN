@@ -114,6 +114,7 @@ Rust + 原生 Win32 写成，不用 Windhawk，也不修改 Explorer，只有一
 - 全屏游戏时两者一起隐藏，渲染循环休眠，鼠标钩子摘掉
 - 菜单栏飘雪、圣诞主题（十二月自动开启，也可以手动切换）
 - **副屏程序坞**：设置里打开后，每块屏幕都可以有程序坞
+- **双击桌面显示桌面**：双击桌面空白处收起所有窗口，再双击还原（默认关闭，设置 → 菜单栏与桌面）
 - 应用内更新：启动时和每 6 小时检查一次本仓库的 Release，下载后校验 SHA-256 再替换
 
 ## 主要改进
@@ -198,6 +199,7 @@ MacDock 运行时会隐藏 Windows 任务栏，退出时自动恢复。
 | `Language` | `"auto"` | 界面语言：`"auto"` / `"en"` / `"id"` / `"zh"` |
 | `WindowFan` | `true` | 悬停程序坞图标时展开该应用的窗口 |
 | `WinKeySpotlight` | `false` | 按 Win 键打开聚焦搜索 |
+| `DesktopDoubleClick` | `false` | 双击桌面空白处显示桌面，再双击还原窗口 |
 | `DownloadsFolder` | 系统下载文件夹 | 下载堆栈列出的目录 |
 | `IconOverrides` | `{}` | 项目 → 用作图标的图片或 exe（右键 → 更改图标… 写入） |
 | `Widgets` | 见设置窗口 | 小组件布局：`Tiles`、`Columns`、`Scale`、`Glass`、`Position` |

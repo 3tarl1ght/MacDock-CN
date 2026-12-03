@@ -321,6 +321,7 @@ fn id(s: &str) -> Option<&'static str> {
         "Click again to reset" => "Klik lagi untuk reset",
         "Fan out windows on hover" => "Kipas jendela saat hover",
         "Windows key opens Spotlight" => "Tombol Windows membuka Spotlight",
+        "Double-click desktop to show it" => "Klik dua kali desktop untuk menampilkannya",
         // Wi-Fi
         "Wi-Fi is off" => "Wi-Fi mati",
         "Searching…" => "Mencari…",
@@ -493,6 +494,7 @@ fn zh(s: &str) -> Option<&'static str> {
         "Click again to reset" => "再次点击以重置",
         "Fan out windows on hover" => "悬停时展开窗口",
         "Windows key opens Spotlight" => "Windows 键打开聚焦搜索",
+        "Double-click desktop to show it" => "双击桌面空白处显示桌面",
         // Wi-Fi
         "Wi-Fi is off" => "Wi-Fi 已关闭",
         "Searching…" => "正在搜索…",
