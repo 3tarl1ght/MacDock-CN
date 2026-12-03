@@ -42,8 +42,12 @@ enum Plate {
     DeepTint,
 }
 
+/// The neutral plate for a dark mark: light enough to read as a soft grey card, not a black block.
+const DARK_TOP: (u8, u8, u8) = (0xDC, 0xDA, 0xD8);
+const DARK_BOTTOM: (u8, u8, u8) = (0xC9, 0xC5, 0xC1);
+
 /// The plate decision: a clear dominant hue tints it, a white-only mark gets the darkest plate, and
-/// everything else stays neutral (white for light icons, dark grey for dark ones).
+/// everything else stays neutral (white for light icons, light grey for dark ones).
 fn plate_for(tint: Option<(f32, f32, f32)>, ink: f32) -> Plate {
     if ink > 0.82 {
         Plate::InkDark
@@ -142,8 +146,12 @@ pub fn make(src: &Pixmap, out: u32) -> Option<Pixmap> {
             // reads better on the neutral one
             (Plate::PaleTint, Some(c)) => (mix(c, 0.10), mix(c, 0.26)),
             (Plate::DeepTint, Some(c)) => (deep(c, 0.55), deep(c, 0.38)),
-            // a dark icon on a white card looks like a sticker; give it a dark grey plate instead
-            (Plate::Dark, _) => (Color::from_rgba8(0x4A, 0x49, 0x4D, 255), Color::from_rgba8(0x2A, 0x29, 0x2D, 255)),
+            // a dark icon on a white card looks like a sticker; a light grey plate keeps the mark readable
+            // without turning the tile into a black block
+            (Plate::Dark, _) => (
+                Color::from_rgba8(DARK_TOP.0, DARK_TOP.1, DARK_TOP.2, 255),
+                Color::from_rgba8(DARK_BOTTOM.0, DARK_BOTTOM.1, DARK_BOTTOM.2, 255),
+            ),
             (Plate::White, _) | (Plate::PaleTint, None) | (Plate::DeepTint, None) => {
                 (Color::from_rgba8(255, 255, 255, 255), Color::from_rgba8(0xEC, 0xE7, 0xE6, 255))
             }
@@ -329,5 +337,13 @@ mod tests {
         assert_eq!(plate_for(None, 0.30), Plate::Dark);
         assert_eq!(plate_for(blue, 0.60), Plate::PaleTint);
         assert_eq!(plate_for(blue, 0.30), Plate::DeepTint);
+    }
+
+    #[test]
+    fn dark_marks_stay_on_a_light_plate() {
+        for c in [DARK_TOP, DARK_BOTTOM] {
+            let luma = 0.2126 * c.0 as f32 + 0.7152 * c.1 as f32 + 0.0722 * c.2 as f32;
+            assert!(luma > 170.0, "the dark-icon plate must stay light: {c:?} has luma {luma}");
+        }
     }
 }
