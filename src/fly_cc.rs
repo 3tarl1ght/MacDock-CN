@@ -432,8 +432,8 @@ impl Content for ControlCenter {
             ] {
                 let by = y + (h - 30.0) / 2.0;
                 let hov = ui.hit(id, bx, by, 30.0, 30.0);
-                ui.circle(bx + 15.0, by + 15.0, 14.0, if hov { ui.ink(0x1E) } else { ui.ink(0x0C) });
-                ui.glyph(bx + 15.0, by + 15.0, g, size, ui.ink(0xF0));
+                // macOS 27 transport controls are bare glyphs, no round button chrome
+                ui.glyph(bx + 15.0, by + 15.0, g, size, ui.ink(if hov { 0xFF } else { 0xE0 }));
                 bx += 30.0;
             }
             y += h + 8.0;
