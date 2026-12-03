@@ -32,6 +32,30 @@ fn squircle(x: f32, y: f32, w: f32, h: f32) -> Option<Path> {
     p.finish()
 }
 
+/// How the plate behind a non-tile icon is drawn.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Plate {
+    White,
+    Dark,
+    InkDark,
+    PaleTint,
+    DeepTint,
+}
+
+/// The plate decision: a clear dominant hue tints it, a white-only mark gets the darkest plate, and
+/// everything else stays neutral (white for light icons, dark grey for dark ones).
+fn plate_for(tint: Option<(f32, f32, f32)>, ink: f32) -> Plate {
+    if ink > 0.82 {
+        Plate::InkDark
+    } else if tint.is_some() {
+        if ink < 0.48 { Plate::DeepTint } else { Plate::PaleTint }
+    } else if ink < 0.48 {
+        Plate::Dark
+    } else {
+        Plate::White
+    }
+}
+
 /// The tile for an icon at `out` px (the 256 canvas scaled down). Input and output are premultiplied BGRA.
 pub fn make(src: &Pixmap, out: u32) -> Option<Pixmap> {
     let (w, h) = (src.width() as usize, src.height() as usize);
@@ -105,14 +129,23 @@ pub fn make(src: &Pixmap, out: u32) -> Option<Pixmap> {
         let mix = |c: (f32, f32, f32), k: f32| Color::from_rgba8(
             (255.0 - (255.0 - c.0) * k) as u8, (255.0 - (255.0 - c.1) * k) as u8, (255.0 - (255.0 - c.2) * k) as u8, 255,
         );
-        let (top, bottom) = if ink > 0.82 {
+        // a dark icon keeps a dark plate; when its hue is clear, tint that plate instead of washing it
+        // out to a pastel
+        let deep = |c: (f32, f32, f32), k: f32| Color::from_rgba8(
+            (c.0 * k) as u8, (c.1 * k) as u8, (c.2 * k) as u8, 255,
+        );
+        let (top, bottom) = match (plate_for(tint, ink), tint) {
             // white-only glyphs (Codex, any "light" variant a packaged app ships for the dark taskbar) get a
             // dark plate instead of vanishing on the pale one, the way macOS frames monochrome marks
-            (Color::from_rgba8(0x3B, 0x3A, 0x3F, 255), Color::from_rgba8(0x1B, 0x1A, 0x1E, 255))
-        } else {
-            match tint {
-                Some(c) => (mix(c, 0.10), mix(c, 0.26)),
-                None => (Color::from_rgba8(255, 255, 255, 255), Color::from_rgba8(0xEC, 0xE7, 0xE6, 255)),
+            (Plate::InkDark, _) => (Color::from_rgba8(0x3B, 0x3A, 0x3F, 255), Color::from_rgba8(0x1B, 0x1A, 0x1E, 255)),
+            // only a clearly dominant colour earns a tinted plate; a multicoloured or mostly grey icon
+            // reads better on the neutral one
+            (Plate::PaleTint, Some(c)) => (mix(c, 0.10), mix(c, 0.26)),
+            (Plate::DeepTint, Some(c)) => (deep(c, 0.55), deep(c, 0.38)),
+            // a dark icon on a white card looks like a sticker; give it a dark grey plate instead
+            (Plate::Dark, _) => (Color::from_rgba8(0x4A, 0x49, 0x4D, 255), Color::from_rgba8(0x2A, 0x29, 0x2D, 255)),
+            (Plate::White, _) | (Plate::PaleTint, None) | (Plate::DeepTint, None) => {
+                (Color::from_rgba8(255, 255, 255, 255), Color::from_rgba8(0xEC, 0xE7, 0xE6, 255))
             }
         };
         paint.shader = LinearGradient::new(
@@ -134,8 +167,10 @@ pub fn make(src: &Pixmap, out: u32) -> Option<Pixmap> {
     Some(pm)
 }
 
-/// The icon's main colour (b, g, r) in its box: the most common hue among its saturated, opaque pixels,
-/// averaged. None for grey / monochrome icons, which keep the neutral tile.
+/// The icon's main colour (b, g, r) in its box, but only when one hue family clearly owns it: at least
+/// half of the solid pixels are strongly saturated in that hue, and the hue does not spread across four
+/// or more bin steps. Grey, pastel, and multicoloured marks (Settings, Edge, Chrome) return None and keep
+/// the neutral plate.
 fn dominant(data: &[u8], w: usize, (l, t, r, b): (usize, usize, usize, usize)) -> Option<(f32, f32, f32)> {
     let mut bins = [(0u32, 0f32, 0f32, 0f32); 12];
     let mut total = 0u32;
@@ -149,7 +184,7 @@ fn dominant(data: &[u8], w: usize, (l, t, r, b): (usize, usize, usize, usize)) -
             total += 1;
             let (bb, gg, rr) = (data[i] as f32, data[i + 1] as f32, data[i + 2] as f32);
             let (mx, mn) = (rr.max(gg).max(bb), rr.min(gg).min(bb));
-            if mx < 40.0 || (mx - mn) / mx < 0.35 {
+            if mx < 40.0 || (mx - mn) / mx < 0.55 {
                 continue;
             }
             let d = mx - mn;
@@ -161,8 +196,27 @@ fn dominant(data: &[u8], w: usize, (l, t, r, b): (usize, usize, usize, usize)) -
             bins[k].3 += rr;
         }
     }
-    let best = bins.iter().max_by_key(|b| b.0)?;
-    if total == 0 || (best.0 as f32) < total as f32 * 0.08 {
+    let best = *bins.iter().max_by_key(|b| b.0)?;
+    let need = (total as f32 * 0.10).ceil() as u32;
+    // longest run of adjacent occupied bins, wrapping around red
+    let mut run_max = 0usize;
+    let mut run_best = 0u32;
+    for start in 0..12 {
+        let mut run = 0usize;
+        let mut count = 0u32;
+        while run < 12 && bins[(start + run) % 12].0 >= need {
+            count += bins[(start + run) % 12].0;
+            run += 1;
+        }
+        run_max = run_max.max(run);
+        run_best = run_best.max(count);
+    }
+    let saturated: u32 = bins.iter().map(|b| b.0).sum();
+    if total == 0
+        || (run_best as f32) < (total as f32) * 0.50
+        || (run_best as f32) < (saturated as f32) * 0.75
+        || run_max > 3
+    {
         return None;
     }
     let n = best.0 as f32;
@@ -215,4 +269,65 @@ pub fn fit(src: &Pixmap, out: u32) -> Option<Pixmap> {
     let paint = PixmapPaint { quality: FilterQuality::Bicubic, ..Default::default() };
     pm.draw_pixmap(0, 0, src.as_ref(), &paint, tf, None);
     Some(pm)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A test icon made of equal-width vertical stripes, given as premultiplied BGRA.
+    fn stripes(colors: &[[u8; 4]]) -> Pixmap {
+        let w = 60usize;
+        let mut data = vec![0u8; w * w * 4];
+        for y in 0..w {
+            for x in 0..w {
+                let c = colors[x * colors.len() / w];
+                let i = (y * w + x) * 4;
+                data[i..i + 4].copy_from_slice(&c);
+            }
+        }
+        Pixmap::from_vec(data, tiny_skia::IntSize::from_wh(w as u32, w as u32).unwrap()).unwrap()
+    }
+
+    fn tint_of(pm: &Pixmap) -> Option<(f32, f32, f32)> {
+        dominant(pm.data(), pm.width() as usize, (0, 0, pm.width() as usize - 1, pm.height() as usize - 1))
+    }
+
+    #[test]
+    fn only_one_clear_hue_gets_a_tint() {
+        // one saturated colour owning the icon: tinted
+        assert!(tint_of(&stripes(&[[200, 80, 20, 255]])).is_some());
+        // grey: neutral
+        assert!(tint_of(&stripes(&[[128, 128, 128, 255]])).is_none());
+        // pale blue: not "clearly coloured"
+        assert!(tint_of(&stripes(&[[210, 205, 190, 255]])).is_none());
+    }
+
+    #[test]
+    fn multicolour_and_small_accents_stay_neutral() {
+        // Chrome-like four-way colour wheel
+        assert!(tint_of(&stripes(&[
+            [0, 0, 220, 255],
+            [0, 220, 0, 255],
+            [220, 0, 0, 255],
+            [0, 220, 220, 255],
+        ]))
+        .is_none());
+        // two equal, unrelated hues
+        assert!(tint_of(&stripes(&[[220, 20, 20, 255], [20, 20, 220, 255]])).is_none());
+        // one blue accent covering a tenth of a grey gear
+        let mut colors = vec![[128u8, 128, 128, 255]; 10];
+        colors[0] = [170, 90, 20, 255];
+        assert!(tint_of(&stripes(&colors)).is_none());
+    }
+
+    #[test]
+    fn plate_follows_brightness_and_tint() {
+        let blue = Some((200.0, 80.0, 20.0));
+        assert_eq!(plate_for(None, 0.95), Plate::InkDark);
+        assert_eq!(plate_for(None, 0.60), Plate::White);
+        assert_eq!(plate_for(None, 0.30), Plate::Dark);
+        assert_eq!(plate_for(blue, 0.60), Plate::PaleTint);
+        assert_eq!(plate_for(blue, 0.30), Plate::DeepTint);
+    }
 }

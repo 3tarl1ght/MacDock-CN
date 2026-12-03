@@ -11,6 +11,13 @@ Each release on GitHub uses its section from this file as its notes.
 
 暂无。
 
+## [0.8.5] - 2026-12-03
+
+### 修复
+- 图标底板取色过于积极：设置、Edge、Chrome 这类多色或浅色图标也会被染成蓝底或彩色底。现在只有
+  单一明显主色占据图标大部分面积时才取主色；其余浅色图标用白色底板，深色图标用深灰色底板。
+  纯白单色图标仍用深色底板保证可见；有明显主色的深色图标用同色系的深色底板，而不是浅色彩底。
+
 ## [0.8.4] - 2026-12-03
 
 ### 新增
@@ -444,7 +451,8 @@ First public release: a macOS-style dock (magnification, genie minimize and rest
 attention bounce, recent apps and a Downloads stack) and menu bar (battery, Wi-Fi, Control Center, tray icons and
 AI usage flyouts) for Windows 11, written in Rust.
 
-[Unreleased]: https://github.com/3tarl1ght/MacDock-CN/compare/v0.8.4...master
+[Unreleased]: https://github.com/3tarl1ght/MacDock-CN/compare/v0.8.5...master
+[0.8.5]: https://github.com/3tarl1ght/MacDock-CN/compare/v0.8.4...v0.8.5
 [0.8.4]: https://github.com/3tarl1ght/MacDock-CN/compare/v0.8.3...v0.8.4
 [0.8.3]: https://github.com/3tarl1ght/MacDock-CN/compare/v0.8.2...v0.8.3
 [0.8.2]: https://github.com/3tarl1ght/MacDock-CN/compare/v0.8.1...v0.8.2
