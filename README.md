@@ -1,4 +1,4 @@
-<div align="center">
+﻿<div align="center">
 
 # MacDock 中文版
 
@@ -22,19 +22,19 @@ Rust + 原生 Win32 写成，不用 Windhawk，也不修改 Explorer，只有一
 
 ## 界面
 
-<div align="center">
-<img src="docs/settings.png" alt="MacDock 设置窗口：程序坞、动画、菜单栏与桌面、通用四组选项，全部为简体中文" width="520">
-<br><sub>设置窗口</sub>
-</div>
-
 <table>
 <tr>
-<td width="50%"><img src="docs/control-center.png" alt="控制中心：Wi-Fi、蓝牙、深色模式、电源模式、屏幕亮度和音量" width="100%"></td>
-<td width="50%"><img src="docs/wifi.png" alt="Wi-Fi 弹层：Home 5G 已连接，下面列出其他网络" width="100%"></td>
-</tr>
-<tr>
-<td align="center"><sub>控制中心</sub></td>
-<td align="center"><sub>Wi-Fi 弹层</sub></td>
+<td width="58%" valign="top">
+<img src="docs/settings.png" alt="MacDock 设置窗口：程序坞、动画、菜单栏与桌面、通用四组选项，全部为简体中文" width="100%">
+<br><sub>设置窗口</sub>
+</td>
+<td width="42%" valign="top">
+<img src="docs/control-center.png" alt="控制中心：Wi-Fi、蓝牙、深色模式、电源模式、屏幕亮度和音量" width="100%">
+<br><sub>控制中心</sub>
+<br><br>
+<img src="docs/wifi.png" alt="Wi-Fi 弹层：Home 5G 已连接，下面列出其他网络" width="100%">
+<br><sub>Wi-Fi 弹层</sub>
+</td>
 </tr>
 </table>
 
