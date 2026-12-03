@@ -68,7 +68,7 @@ impl Content for TrayFly {
         let w = ui.w;
         let mut shown = Vec::new();
         let h = tray::with_icons(|icons| {
-            let visible: Vec<&tray::Icon> = icons.map(|v| v.iter().filter(|i| i.image.is_some() && !i.hidden).collect()).unwrap_or_default();
+            let visible: Vec<&tray::Icon> = icons.map(|v| v.iter().filter(|i| i.shown()).collect()).unwrap_or_default();
             let n = visible.len();
             // header: the hovered icon's tooltip, else the title; count on the right
             let hot_tip = self.hot.and_then(|id| visible.get(id.wrapping_sub(ID_ICON) as usize)).map(|i| match i.tip.lines().next().map(str::trim).filter(|t| !t.is_empty()) { Some(t) => t.to_string(), None => i.name.clone() }).filter(|t| !t.is_empty());
@@ -100,6 +100,10 @@ impl Content for TrayFly {
                 }
                 if let Some(img) = &ic.image {
                     ui.image(img, cx + (CELL - 20.0) / 2.0, cy + (ch - 20.0) / 2.0, 20.0, 20.0);
+                    if ic.flash {
+                        // WeChat's unread blink keeps its cell; dim the bitmap instead of reflowing
+                        ui.fill(cx + (CELL - 20.0) / 2.0, cy + (ch - 20.0) / 2.0, 20.0, 20.0, 4.0, (0, 0, 0, 0x9A));
+                    }
                 }
                 shown.push((ic.hwnd, ic.uid));
             }

@@ -11,6 +11,17 @@ Each release on GitHub uses its section from this file as its notes.
 
 暂无。
 
+## [0.8.6] - 2026-12-03
+
+### 修复
+- 托盘弹层里微信有新消息时，图标会整个消失再出现，网格反复少一个多一个：微信通过把图标句柄临时设为 0
+  来闪烁提醒，旧逻辑把它当成没有图标。现在保留上一张图标，在固定格子里变暗闪烁，不再重排；短暂删除后
+  立刻重加的图标也会先保留 2.5 秒，避免网格跳动。
+
+### 新增
+- 控制中心的「声音」标题和喇叭图标可点击，直接打开 Windows 音量混合器，方便分别调整每个应用的声音；
+  拖动滑块仍然调节总音量。
+
 ## [0.8.5] - 2026-12-03
 
 ### 修复
@@ -451,7 +462,8 @@ First public release: a macOS-style dock (magnification, genie minimize and rest
 attention bounce, recent apps and a Downloads stack) and menu bar (battery, Wi-Fi, Control Center, tray icons and
 AI usage flyouts) for Windows 11, written in Rust.
 
-[Unreleased]: https://github.com/3tarl1ght/MacDock-CN/compare/v0.8.5...master
+[Unreleased]: https://github.com/3tarl1ght/MacDock-CN/compare/v0.8.6...master
+[0.8.6]: https://github.com/3tarl1ght/MacDock-CN/compare/v0.8.5...v0.8.6
 [0.8.5]: https://github.com/3tarl1ght/MacDock-CN/compare/v0.8.4...v0.8.5
 [0.8.4]: https://github.com/3tarl1ght/MacDock-CN/compare/v0.8.3...v0.8.4
 [0.8.3]: https://github.com/3tarl1ght/MacDock-CN/compare/v0.8.2...v0.8.3

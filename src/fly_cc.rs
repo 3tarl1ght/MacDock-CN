@@ -29,6 +29,7 @@ const ID_VOL: u32 = 9;
 const ID_PREV: u32 = 10;
 const ID_PLAY: u32 = 11;
 const ID_NEXT: u32 = 12;
+const ID_VOL_MIXER: u32 = 13;
 
 static MANAGER: Mutex<Option<Manager>> = Mutex::new(None);
 /// what the slow reads said last time (Energy Saver ~90 ms, the Wi-Fi name ~30 ms), shown while they run again
@@ -319,6 +320,7 @@ impl Content for ControlCenter {
                 });
             }
             ID_POWER_TEXT => return Cmd::Launch("ms-settings:powersleep".into()),
+            ID_VOL_MIXER => return Cmd::Launch("ms-settings:apps-volume".into()),
             ID_PREV | ID_PLAY | ID_NEXT => self.media_cmd(id),
             _ => {}
         }
@@ -367,7 +369,15 @@ impl Content for ControlCenter {
             }
             let h = 10.0 + title_h + 8.0 + 26.0 + 10.0;
             tile(ui, 0.0, y, w, h);
-            ui.text(12.0, y + 10.0, title, 12.5, 600, white(0xF2), 0.0);
+            if id == ID_VOL && ui.hit(ID_VOL_MIXER, 8.0, y + 6.0, w - 16.0, title_h + 4.0) {
+                ui.fill(8.0, y + 6.0, w - 16.0, title_h + 4.0, 6.0, white(0x14));
+            }
+            ui.text(12.0, y + 10.0, title, 12.5, 600, white(0xF2), w - 30.0);
+            if id == ID_VOL {
+                // clickable title and speaker icon: the slider itself stays a volume control, but
+                // either of these opens Windows' per-app mixer
+                ui.text_mid(w - 24.0, y + 9.0, "\u{203A}", 15.0, 400, white(0x66), 12.0);
+            }
             let sy = y + 10.0 + title_h + 8.0;
             let v = self.drag.filter(|d| d.0 == id).map(|d| d.1).or(v).unwrap_or(0.0);
             let g = if id == ID_BRIGHT {
@@ -382,6 +392,11 @@ impl Content for ControlCenter {
                 '\u{E995}'
             };
             slider(ui, id, 10.0, sy, SLIDER_W, v, g);
+            if id == ID_VOL {
+                // last drawn wins in hit-testing, so the speaker opens the mixer while the track keeps
+                // its drag-to-set behaviour
+                ui.hit(ID_VOL_MIXER, 12.0, sy + 2.0, 30.0, 22.0);
+            }
             y += h + 8.0;
         }
 
@@ -457,6 +472,15 @@ fn slider(ui: &mut Ui, id: u32, x: f32, y: f32, w: f32, v: f32, g: char) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_sound_title_and_speaker_open_the_volume_mixer() {
+        let mut f = ControlCenter::new();
+        match f.click(ID_VOL_MIXER, 0.5) {
+            Cmd::Launch(url) => assert_eq!(url, "ms-settings:apps-volume"),
+            _ => panic!("volume mixer click did not launch the Windows mixer"),
+        }
+    }
 
     /// The panel in Chinese and English: target/cc_zh.png, target/cc_en.png
     /// (cargo test cc_snapshot -- --ignored).

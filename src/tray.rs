@@ -8,6 +8,7 @@
 //! the window and broadcasts TaskbarCreated again, so every icon goes back to Explorer.
 
 use std::cell::RefCell;
+use std::time::{Duration, Instant};
 
 use tiny_skia::{IntSize, Pixmap};
 use windows::core::{w, GUID};
@@ -29,8 +30,21 @@ pub struct Icon {
     pub name: String,
     pub hidden: bool,
     pub image: Option<Pixmap>,
+    /// the app briefly cleared its icon (WeChat's unread-message blink): keep the slot and dim it
+    pub flash: bool,
+    /// a delete is held for a moment: some apps delete and re-add the same icon on every update
+    pub gone_at: Option<Instant>,
     /// screen rect of its cell, for apps that anchor popups to the icon
     pub place: RECT,
+}
+
+/// How long a deleted icon keeps its slot, so a delete/add pair does not make the grid jump.
+const GONE_GRACE: Duration = Duration::from_millis(2500);
+
+impl Icon {
+    pub fn shown(&self) -> bool {
+        self.image.is_some() && !self.hidden && self.gone_at.is_none_or(|t| t.elapsed() < GONE_GRACE)
+    }
 }
 
 struct Host {
@@ -134,7 +148,12 @@ pub fn stop() {
 /// Run `f` over the visible icons (with images).
 pub fn with_icons<R>(f: impl FnOnce(Option<&mut Vec<Icon>>) -> R) -> R {
     HOST.with(|h| match h.try_borrow_mut() {
-        Ok(mut h) => f(h.as_mut().map(|h| &mut h.icons)),
+        Ok(mut h) => {
+            if let Some(host) = h.as_mut() {
+                host.icons.retain(|i| i.gone_at.is_none_or(|t| t.elapsed() < GONE_GRACE));
+            }
+            f(h.as_mut().map(|h| &mut h.icons))
+        }
         Err(_) => f(None),
     })
 }
@@ -230,21 +249,32 @@ fn on_notify(host: &mut Host, b: &[u8]) -> bool {
                 Some(p) => p,
                 None if msg == 0 || msg == 1 => {
                     host.icons.push(Icon {
-                        hwnd, uid, guid, callback: 0, version: 0, hicon: 0, tip: String::new(), name: app_name(hwnd), hidden: false, image: None, place: RECT::default(),
+                        hwnd, uid, guid, callback: 0, version: 0, hicon: 0, tip: String::new(), name: app_name(hwnd), hidden: false, image: None,
+                        flash: false, gone_at: None, place: RECT::default(),
                     });
                     host.icons.len() - 1
                 }
                 None => return false,
             };
             let ic = &mut host.icons[i];
+            ic.gone_at = None;
             if flags & 1 != 0 {
                 ic.callback = u32_at(n, 16);
             }
             if flags & 2 != 0 {
                 let hicon = u32_at(n, 20);
-                if hicon != ic.hicon || ic.image.is_none() {
-                    ic.hicon = hicon;
-                    ic.image = icon_pixmap(hicon, 32);
+                if hicon == 0 {
+                    // WeChat blinks an unread icon by setting hIcon = 0 and then back. Keep the last
+                    // bitmap and dim its fixed slot instead of dropping the cell and reflowing the grid.
+                    ic.flash = true;
+                } else {
+                    if hicon != ic.hicon || ic.image.is_none() {
+                        if let Some(img) = icon_pixmap(hicon, 32) {
+                            ic.hicon = hicon;
+                            ic.image = Some(img);
+                        }
+                    }
+                    ic.flash = false;
                 }
             }
             if flags & 4 != 0 {
@@ -261,7 +291,7 @@ fn on_notify(host: &mut Host, b: &[u8]) -> bool {
         2 => {
             // NIM_DELETE
             if let Some(p) = pos {
-                host.icons.remove(p);
+                host.icons[p].gone_at = Some(Instant::now());
                 true
             } else {
                 false
@@ -366,6 +396,8 @@ pub fn send_mouse(ic: &Icon, mouse_msg: u32) {
 
 #[cfg(test)]
 mod tests {
+    use super::*;
+
     #[test]
     fn lively_is_not_told() {
         assert!(!super::told(Some(r"C:\Program Files\Lively Wallpaper\Lively.exe")));
@@ -374,5 +406,29 @@ mod tests {
         assert!(!super::told(Some("WALLPAPER32.EXE")));
         assert!(super::told(Some(r"C:\Program Files\Steam\steam.exe")));
         assert!(super::told(None));
+    }
+
+    fn sample_icon() -> Icon {
+        Icon {
+            hwnd: 1, uid: 2, guid: None, callback: 0, version: 0, hicon: 3, tip: String::new(), name: String::new(), hidden: false,
+            image: Some(Pixmap::new(1, 1).unwrap()), flash: false, gone_at: None, place: RECT::default(),
+        }
+    }
+
+    #[test]
+    fn a_deleted_icon_keeps_its_slot_for_a_moment() {
+        let mut ic = sample_icon();
+        assert!(ic.shown());
+        ic.gone_at = Some(Instant::now());
+        assert!(ic.shown(), "a delete must not reflow the grid immediately");
+        ic.gone_at = Some(Instant::now() - GONE_GRACE - Duration::from_millis(1));
+        assert!(!ic.shown());
+    }
+
+    #[test]
+    fn a_flashing_icon_stays_in_place() {
+        let mut ic = sample_icon();
+        ic.flash = true;
+        assert!(ic.shown(), "WeChat's hIcon = 0 blink keeps the cell, only the bitmap dims");
     }
 }
