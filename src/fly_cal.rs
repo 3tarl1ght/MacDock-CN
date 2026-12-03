@@ -79,6 +79,9 @@ impl Content for CalFly {
     fn width(&self) -> f32 {
         7.0 * CELL + 2.0 * 14.0 + 2.0 * 13.0
     }
+    fn paper(&self) -> bool {
+        true
+    }
 
     /// the day can roll over while open
     fn period_ms(&self) -> u32 {
@@ -96,7 +99,7 @@ impl Content for CalFly {
         } else {
             format!("{}, {td} {} {ty}", crate::i18n::weekday_name(wd as u32), crate::i18n::month_name(tm as u32))
         };
-        ui.text_mid(2.0, 9.0, &head, 13.0, 600, white(0xF2), w - 4.0);
+        ui.text_mid(2.0, 9.0, &head, 13.0, 600, ui.ink(0xF2), w - 4.0);
         let mut y = 26.0;
         if self.festive {
             ui.text_mid(2.0, y + 2.0, &christmas_line(ty, tm, td), 12.0, 500, XMAS_RED, w - 4.0);
@@ -114,21 +117,21 @@ impl Content for CalFly {
         let tw = ui.text_w(&title, 14.0, 600);
         let away = (self.year, self.month) != (ty, tm);
         if ui.hit(ID_TITLE, 0.0, y, tw + 12.0, 26.0) && away {
-            ui.fill(0.0, y, tw + 12.0, 26.0, 7.0, white(0x1E));
+            ui.fill(0.0, y, tw + 12.0, 26.0, 7.0, ui.ink(0x1E));
         }
-        ui.text_mid(6.0, y + 13.0, &title, 14.0, 600, if away { ACCENT4 } else { white(0xF2) }, 0.0);
+        ui.text_mid(6.0, y + 13.0, &title, 14.0, 600, if away { ACCENT4 } else { ui.ink(0xF2) }, 0.0);
         for (id, x, g) in [(ID_PREV, w - 56.0, '\u{E76B}'), (ID_NEXT, w - 28.0, '\u{E76C}')] {
             if ui.hit(id, x, y, 26.0, 26.0) {
-                ui.fill(x, y, 26.0, 26.0, 7.0, white(0x1E));
+                ui.fill(x, y, 26.0, 26.0, 7.0, ui.ink(0x1E));
             }
-            ui.glyph(x + 13.0, y + 13.0, g, 11.0, white(0xC8));
+            ui.glyph(x + 13.0, y + 13.0, g, 11.0, ui.ink(0xC8));
         }
         y += 32.0;
 
         // weekday heads
         for (i, d) in crate::i18n::weekday_heads().iter().enumerate() {
             let cw = ui.text_w(d, 11.0, 600);
-            ui.text_mid(i as f32 * CELL + (CELL - cw) / 2.0, y + 8.0, d, 11.0, 600, white(0x70), 0.0);
+            ui.text_mid(i as f32 * CELL + (CELL - cw) / 2.0, y + 8.0, d, 11.0, 600, ui.ink(0x70), 0.0);
         }
         y += 20.0;
 
@@ -159,11 +162,11 @@ impl Content for CalFly {
             let c = if is_today || (self.festive && inside && self.month == 12 && d == 25) {
                 white(0xFF)
             } else if !inside {
-                white(0x48)
+                ui.ink(0x48)
             } else if col == 0 || col == 6 {
-                white(0x98)
+                ui.ink(0x98)
             } else {
-                white(0xE6)
+                ui.ink(0xE6)
             };
             let sw = ui.text_w(&s, 12.5, if is_today { 600 } else { 400 });
             ui.text_mid(cx - sw / 2.0, cy, &s, 12.5, if is_today { 600 } else { 400 }, c, 0.0);
@@ -174,7 +177,7 @@ impl Content for CalFly {
         y += 6.0;
         for (id, label) in [(ID_NOTIF, crate::i18n::t("Notifications")), (ID_SETTINGS, crate::i18n::t("Date & Time Settings…"))] {
             ui.row(id, 0.0, y, w, 28.0);
-            ui.text_mid(8.0, y + 14.0, label, 13.0, 400, white(0xE6), w - 16.0);
+            ui.text_mid(8.0, y + 14.0, label, 13.0, 400, ui.ink(0xE6), w - 16.0);
             y += 28.0;
         }
         y
@@ -199,7 +202,17 @@ impl Content for CalFly {
 
 #[cfg(test)]
 mod tests {
-    use super::days_to_christmas;
+    use super::{days_to_christmas, CalFly};
+
+    /// The calendar on the light panel: target/cal_light.png (cargo test cal_light_snapshot -- --ignored).
+    #[test]
+    #[ignore]
+    fn cal_light_snapshot() {
+        let mut f = CalFly::new();
+        let (w, h, px) = crate::flyout::snapshot(&mut f, 1.25);
+        let path = format!(r"{}\target\cal_light.png", env!("CARGO_MANIFEST_DIR"));
+        assert!(crate::gfx::save_png(&path, w, h, &px));
+    }
 
     #[test]
     fn christmas_countdown() {

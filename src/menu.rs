@@ -1,4 +1,4 @@
-//! macOS-style popup menu (port of MenuStyle.xaml): dark rounded panel, blue highlight, check marks and
+//! macOS-style popup menu (port of MenuStyle.xaml): light rounded panel, blue highlight, check marks and
 //! shortcut hints. `popup` is modal like TrackPopupMenu: it runs its own message loop and returns the
 //! chosen entry. The window holds the mouse capture, so a click anywhere else closes it.
 
@@ -173,17 +173,19 @@ pub fn popup(owner: HWND, entries: &[Entry], at: Anchor, dpi: f64) -> Option<usi
     register();
     let font = Font { face: gfx::UI, px: (13.0 * dpi).round() as i32, weight: 400 };
     // texts first: their widths size the panel
-    let mut texts: Vec<Option<(Pixmap, Option<Pixmap>)>> = Vec::new();
+    let mut texts: Vec<Option<(Pixmap, Pixmap, Option<Pixmap>, Option<Pixmap>)>> = Vec::new();
     let mut rows = Vec::new();
     let (mut y, mut text_w, mut gest_w) = (0.0, 0.0f64, 0.0f64);
     for e in entries {
         match e {
             Entry::Item { text, gesture, enabled, .. } => {
-                let t = gfx::text_ex(text, font, (255, 255, 255));
-                let g = if gesture.is_empty() { None } else { gfx::text_ex(gesture, font, (255, 255, 255)) };
+                let t = gfx::text_ex(text, font, (30, 31, 36));
+                let tw = gfx::text_ex(text, font, (255, 255, 255));
+                let g = if gesture.is_empty() { None } else { gfx::text_ex(gesture, font, (30, 31, 36)) };
+                let gw = if gesture.is_empty() { None } else { gfx::text_ex(gesture, font, (255, 255, 255)) };
                 text_w = text_w.max(t.as_ref().map(|p| p.width() as f64 / dpi).unwrap_or(0.0));
                 gest_w = gest_w.max(g.as_ref().map(|p| p.width() as f64 / dpi + 28.0).unwrap_or(0.0));
-                texts.push(t.map(|t| (t, g)));
+                texts.push(t.zip(tw).map(|(t, tw)| (t, tw, g, gw)));
                 rows.push((y, ITEM_H, *enabled));
                 y += ITEM_H;
             }
@@ -220,6 +222,12 @@ pub fn popup(owner: HWND, entries: &[Entry], at: Anchor, dpi: f64) -> Option<usi
         }
     }
 
+    // macOS 27 menus are frosted glass: capture the desktop under the panel before the window exists,
+    // blur it, and let the translucent white sheet carry the colour through.
+    let backdrop = gfx::capture_screen(x, yy, wpx as u32, hpx as u32).map(|mut bd| {
+        gfx::blur(&mut bd, 14.0 * dpi as f32);
+        bd
+    });
     STATE.with(|s| *s.borrow_mut() = Some(State { hover: None, result: None, rows, dpi }));
     let mut surface = Surface::new(wpx as u32, hpx as u32);
     let hwnd = unsafe {
@@ -237,7 +245,7 @@ pub fn popup(owner: HWND, entries: &[Entry], at: Anchor, dpi: f64) -> Option<usi
     unsafe {
         let draw = |surface: &mut Option<Surface>, hover: Option<usize>| {
             if let Some(sf) = surface.as_mut() {
-                paint(sf, entries, &texts, hover, content_w, dpi);
+                paint(sf, entries, &texts, hover, content_w, dpi, backdrop.as_ref());
                 sf.present(hwnd, x, yy);
             }
         };
@@ -284,15 +292,24 @@ pub fn popup(owner: HWND, entries: &[Entry], at: Anchor, dpi: f64) -> Option<usi
     result
 }
 
-fn paint(sf: &mut Surface, entries: &[Entry], texts: &[Option<(Pixmap, Option<Pixmap>)>], hover: Option<usize>, cw: f64, dpi: f64) {
+fn paint(
+    sf: &mut Surface,
+    entries: &[Entry],
+    texts: &[Option<(Pixmap, Pixmap, Option<Pixmap>, Option<Pixmap>)>],
+    hover: Option<usize>,
+    cw: f64,
+    dpi: f64,
+    backdrop: Option<&Pixmap>,
+) {
     let (pw, ph) = (sf.w as f64 / dpi - 2.0 * MARGIN, sf.h as f64 / dpi - 2.0 * MARGIN);
+    let (sw, sh) = (sf.w, sf.h);
     let mut pm = sf.pixmap();
     pm.fill(Color::TRANSPARENT);
     let base = Transform::from_scale(dpi as f32, dpi as f32);
     let Some(panel) = gfx::rrect(MARGIN as f32, MARGIN as f32, pw as f32, ph as f32, 10.0) else { return };
     // shadow: blur 20, 5 down, 45% black
     if let Some(sp) = panel.clone().transform(base.pre_translate(0.0, 5.0)) {
-        if let Some((sh, ox, oy)) = gfx::shadow(&sp, (20.0 * dpi) as f32 / 2.0, (0, 0, 0, 0x73)) {
+        if let Some((sh, ox, oy)) = gfx::shadow(&sp, (20.0 * dpi) as f32 / 2.0, (0, 0, 0, 0x45)) {
             pm.draw_pixmap(ox.round() as i32, oy.round() as i32, sh.as_ref(), &PixmapPaint::default(), Transform::identity(), None);
         }
     }
@@ -302,42 +319,54 @@ fn paint(sf: &mut Surface, entries: &[Entry], texts: &[Option<(Pixmap, Option<Pi
     paint.blend_mode = tiny_skia::BlendMode::Clear;
     pm.fill_path(&panel, &paint, FillRule::Winding, base, None);
     paint.blend_mode = tiny_skia::BlendMode::SourceOver;
-    paint.set_color(Color::from_rgba8(0x2E, 0x2A, 0x2A, 0xEE));
+    if let Some(bd) = backdrop.filter(|b| b.width() == sw && b.height() == sh) {
+        let mut under = Pixmap::new(sw, sh).unwrap();
+        under.draw_pixmap(0, 0, bd.as_ref(), &PixmapPaint::default(), Transform::identity(), None);
+        if let Some(mut mask) = tiny_skia::Mask::new(sw, sh) {
+            mask.fill_path(&panel, FillRule::Winding, true, base);
+            under.apply_mask(&mask);
+            pm.draw_pixmap(0, 0, under.as_ref(), &PixmapPaint::default(), Transform::identity(), None);
+        }
+    }
+    paint.set_color(Color::from_rgba8(0xFA, 0xFA, 0xFC, if backdrop.is_some() { 0xDF } else { 0xF8 }));
     pm.fill_path(&panel, &paint, FillRule::Winding, base, None);
-    paint.set_color(Color::from_rgba8(255, 255, 255, 0x4D));
+    paint.set_color(Color::from_rgba8(0x18, 0x1B, 0x22, 0x1E));
     pm.stroke_path(&panel, &paint, &Stroke { width: 0.8, ..Default::default() }, base, None);
 
     let (left, top) = (MARGIN + PAD, MARGIN + PAD);
     let mut y = top;
-    let check = gfx::text_ex("✓", Font { face: gfx::UI, px: (12.0 * dpi).round() as i32, weight: 400 }, (255, 255, 255));
+    let check = gfx::text_ex("✓", Font { face: gfx::UI, px: (12.0 * dpi).round() as i32, weight: 400 }, (30, 31, 36));
+    let check_w = gfx::text_ex("✓", Font { face: gfx::UI, px: (12.0 * dpi).round() as i32, weight: 400 }, (255, 255, 255));
     for (i, e) in entries.iter().enumerate() {
         match e {
             Entry::Sep => {
                 if let Some(r) = tiny_skia::Rect::from_xywh((left + 10.0) as f32, (y + 5.0) as f32, (cw - 20.0) as f32, 1.0) {
-                    paint.set_color(Color::from_rgba8(255, 255, 255, 0x2E));
+                    paint.set_color(Color::from_rgba8(0x18, 0x1B, 0x22, 0x1C));
                     pm.fill_rect(r, &paint, base, None);
                 }
                 y += SEP_H;
             }
             Entry::Item { enabled, checked, .. } => {
                 let op = if *enabled { 1.0 } else { 0.4 };
-                if hover == Some(i) && *enabled {
+                let lit = hover == Some(i) && *enabled;
+                if lit {
                     if let Some(hl) = gfx::rrect(left as f32, y as f32, cw as f32, ITEM_H as f32, 5.0) {
                         paint.set_color(Color::from_rgba8(0xFF, 0x84, 0x0A, 0xFF));
                         pm.fill_path(&hl, &paint, FillRule::Winding, base, None);
                     }
                 }
-                if let Some((t, g)) = &texts[i] {
+                if let Some((t, tw, g, gw)) = &texts[i] {
+                    let t = if lit { tw } else { t };
                     let ty = ((y + (ITEM_H - t.height() as f64 / dpi) / 2.0) * dpi).round() as f32;
                     let pp = PixmapPaint { opacity: op, ..Default::default() };
                     pm.draw_pixmap(0, 0, t.as_ref(), &pp, Transform::from_translate(((left + 24.0) * dpi).round() as f32, ty), None);
-                    if let Some(g) = g {
+                    if let Some(g) = if lit { gw } else { g } {
                         let gx = ((left + cw - 12.0) * dpi).round() as f32 - g.width() as f32;
-                        let gp = PixmapPaint { opacity: op * 0.5, ..Default::default() };
+                        let gp = PixmapPaint { opacity: op * if lit { 0.82 } else { 0.5 }, ..Default::default() };
                         pm.draw_pixmap(0, 0, g.as_ref(), &gp, Transform::from_translate(gx, ty), None);
                     }
                     if *checked {
-                        if let Some(c) = &check {
+                        if let Some(c) = if lit { &check_w } else { &check } {
                             let cx = ((left + 6.0 + 9.0) * dpi).round() as f32 - c.width() as f32 / 2.0;
                             let cy = ((y + ITEM_H / 2.0) * dpi).round() as f32 - c.height() as f32 / 2.0;
                             pm.draw_pixmap(0, 0, c.as_ref(), &pp, Transform::from_translate(cx, cy), None);

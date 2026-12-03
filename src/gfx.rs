@@ -1026,14 +1026,19 @@ pub fn liquid_glass(
             let depth = -d; // px inside the rim
             // lens: near the rim, look further in (the wallpaper is pulled toward the edge and stretched)
             let e = (1.0 - depth / band).max(0.0);
-            let pull = band * 0.9 * e * e;
-            let (scx, scy) = (origin.0 + px - nx * pull - src_at.0 - 0.5, origin.1 + py - ny * pull - src_at.1 - 0.5);
-            let (fx, fy) = (scx.floor(), scy.floor());
-            let (tx, ty) = (scx - fx, scy - fy);
-            let (ix, iy) = (fx as i32, fy as i32);
-            let (a, b, c, dd) = (px_at(ix, iy), px_at(ix + 1, iy), px_at(ix, iy + 1), px_at(ix + 1, iy + 1));
+            let pull = band * 1.8 * e * e;
+            // dispersion: red and blue take slightly different paths through the bevel, so a thin
+            // red/blue fringe appears on the rim (the "liquid" part of Liquid Glass)
+            let disp = (band * 0.20).clamp(1.5, 4.0);
             let mut col = [0f32; 4];
             for k in 0..4 {
+                let p = if k < 3 { (pull + (k as f32 - 1.0) * disp).max(0.0) } else { pull };
+                let scx = origin.0 + px - nx * p - src_at.0 - 0.5;
+                let scy = origin.1 + py - ny * p - src_at.1 - 0.5;
+                let (fx, fy) = (scx.floor(), scy.floor());
+                let (tx, ty) = (scx - fx, scy - fy);
+                let (ix, iy) = (fx as i32, fy as i32);
+                let (a, b, c, dd) = (px_at(ix, iy), px_at(ix + 1, iy), px_at(ix, iy + 1), px_at(ix + 1, iy + 1));
                 col[k] = (a[k] * (1.0 - tx) + b[k] * tx) * (1.0 - ty) + (c[k] * (1.0 - tx) + dd[k] * tx) * ty;
             }
             // specular rim: light from above, a little from the left

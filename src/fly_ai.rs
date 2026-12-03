@@ -5,7 +5,7 @@
 use std::sync::Arc;
 
 use crate::ai_usage::{self, compact, model_name, span, Limit, Provider, Session, Summary};
-use crate::flyout::{white, Cmd, Content, Ui};
+use crate::flyout::{Cmd, Content, Ui};
 use crate::i18n::{fill, fill_all, t};
 
 pub const CLAUDE: (u8, u8, u8) = (0xE8, 0x8A, 0x5E);
@@ -109,20 +109,20 @@ impl AiFly {
         };
         let tiles_h = 7.0 + lab_h + 2.0 + val_h + 8.0;
         let card_h = 11.0 + title_h + 10.0 + limits_h + tiles_h + 12.0;
-        ui.fill(0.0, y, w, card_h, 12.0, white(0x0E));
+        ui.fill(0.0, y, w, card_h, 12.0, ui.ink(0x0E));
 
         // title row
         ui.circle(x0 + 4.0, cy + title_h / 2.0, 4.0, a(tint, 255));
-        let tw = ui.text(x0 + 14.0, cy, p.name, 13.0, 600, white(0xF2), 0.0);
+        let tw = ui.text(x0 + 14.0, cy, p.name, 13.0, 600, ui.ink(0xF2), 0.0);
         if let Some(plan) = &p.plan {
             let pw = ui.text_w(plan, 10.0, 600) + 12.0;
             let px = x0 + 14.0 + tw + 8.0;
-            ui.fill(px, cy + (title_h - 16.0) / 2.0, pw, 16.0, 8.0, white(0x14));
-            ui.text_mid(px + 6.0, cy + title_h / 2.0, plan, 10.0, 600, white(0xA0), 0.0);
+            ui.fill(px, cy + (title_h - 16.0) / 2.0, pw, 16.0, 8.0, ui.ink(0x14));
+            ui.text_mid(px + 6.0, cy + title_h / 2.0, plan, 10.0, 600, ui.ink(0xA0), 0.0);
         }
         let status = if p.rate5() > 0.0 { t("active now").to_string() } else if p.last > 0 { ago(now - p.last) } else { String::new() };
         let sw = ui.text_w(&status, 11.0, 400);
-        let sc = if p.rate5() > 0.0 { a(GREEN, 255) } else { white(0x80) };
+        let sc = if p.rate5() > 0.0 { a(GREEN, 255) } else { ui.ink(0x80) };
         ui.text_mid(x0 + iw - sw, cy + title_h / 2.0, &status, 11.0, 400, sc, 0.0);
         cy += title_h + 10.0;
 
@@ -137,7 +137,7 @@ impl AiFly {
                     "5-hour block  ·  {} tokens  ·  ends in {}",
                     &[&compact(tok as f64), &span(start + 5 * 3600 - now)],
                 );
-                ui.text(x0, cy, &line, 11.0, 500, white(0xB0), iw);
+                ui.text(x0, cy, &line, 11.0, 500, ui.ink(0xB0), iw);
                 cy += lab_h + 6.0;
             }
         }
@@ -156,9 +156,9 @@ impl AiFly {
         let th = tiles_h - 4.0;
         for (i, (lab, val)) in tiles.iter().enumerate() {
             let tx = x0 + i as f32 * (tw + gap);
-            ui.fill(tx, cy, tw, th, 9.0, white(0x0C));
-            ui.text(tx + 9.0, cy + 7.0, lab, 11.0, 500, white(0x90), tw - 14.0);
-            ui.text(tx + 9.0, cy + 7.0 + lab_h + 2.0, val, 16.0, 600, white(0xF2), tw - 12.0);
+            ui.fill(tx, cy, tw, th, 9.0, ui.ink(0x0C));
+            ui.text(tx + 9.0, cy + 7.0, lab, 11.0, 500, ui.ink(0x90), tw - 14.0);
+            ui.text(tx + 9.0, cy + 7.0 + lab_h + 2.0, val, 16.0, 600, ui.ink(0xF2), tw - 12.0);
         }
         y + card_h
     }
@@ -167,20 +167,20 @@ impl AiFly {
         const MAX: usize = 4;
         let w = ui.w;
         let busy = list.iter().filter(|s| s.tok5 > 0).count();
-        ui.text(0.0, y, t("Sessions"), 12.0, 600, white(0xD0), 0.0);
+        ui.text(0.0, y, t("Sessions"), 12.0, 600, ui.ink(0xD0), 0.0);
         let head = if busy > 0 {
             fill_all("{} working  ·  {} in 30 min", &[&busy.to_string(), &list.len().to_string()])
         } else {
             fill("{} in 30 min", &list.len().to_string())
         };
         let hw = ui.text_w(&head, 11.0, 400);
-        ui.text(w - hw, y + 1.0, &head, 11.0, 400, white(0x80), 0.0);
+        ui.text(w - hw, y + 1.0, &head, 11.0, 400, ui.ink(0x80), 0.0);
         y += ui.line_h(12.0, 600) + 6.0;
         let (t_h, s_h) = (ui.line_h(12.5, 600), ui.line_h(10.5, 400));
         let row_h = 7.0 + t_h + 1.0 + s_h + 7.0;
         for (i, se) in list.iter().take(MAX).enumerate() {
             let tint = if se.provider == "Codex" { CODEX } else { CLAUDE };
-            ui.fill(0.0, y, w, row_h, 9.0, white(if i % 2 == 0 { 0x0E } else { 0x09 }));
+            ui.fill(0.0, y, w, row_h, 9.0, ui.ink(if i % 2 == 0 { 0x0E } else { 0x09 }));
             let cy = y + 7.0;
             // dot: provider colour, a halo while it burned tokens in the last 5 minutes
             let dx = 12.0;
@@ -190,13 +190,13 @@ impl AiFly {
             }
             ui.circle(dx, dy, 4.0, a(tint, if se.tok5 > 0 { 255 } else { 0x90 }));
             let (rt, rc) = if se.tok5 > 0 {
-                (format!("{} tok/s", rate(se.rate5())), white(0xF2))
+                (format!("{} tok/s", rate(se.rate5())), ui.ink(0xF2))
             } else {
-                (fill("idle {}", &span(now - se.last)), white(0x70))
+                (fill("idle {}", &span(now - se.last)), ui.ink(0x70))
             };
             let rw = ui.text_w(&rt, 12.0, 600);
             ui.text(w - 10.0 - rw, cy, &rt, 12.0, 600, rc, 0.0);
-            ui.text(24.0, cy, &se.title, 12.5, 600, white(0xEE), w - 24.0 - rw - 20.0);
+            ui.text(24.0, cy, &se.title, 12.5, 600, ui.ink(0xEE), w - 24.0 - rw - 20.0);
             let mut sub = vec![];
             if !se.project.is_empty() && se.project != se.title {
                 sub.push(se.project.clone());
@@ -208,12 +208,12 @@ impl AiFly {
                 sub.push(b.clone());
             }
             sub.push(fill("{} tok", &compact(se.total as f64)));
-            ui.text(24.0, cy + t_h + 1.0, &sub.join("  ·  "), 10.5, 400, white(0x80), w - 34.0);
+            ui.text(24.0, cy + t_h + 1.0, &sub.join("  ·  "), 10.5, 400, ui.ink(0x80), w - 34.0);
             y += row_h + 4.0;
         }
         if list.len() > MAX {
             let more = fill("+{} more", &(list.len() - MAX).to_string());
-            ui.text(24.0, y, &more, 10.5, 400, white(0x70), 0.0);
+            ui.text(24.0, y, &more, 10.5, 400, ui.ink(0x70), 0.0);
             y += ui.line_h(10.5, 400) + 2.0;
         }
         y - 4.0
@@ -223,12 +223,12 @@ impl AiFly {
         let lab_h = ui.line_h(11.0, 500);
         let sub_h = ui.line_h(10.5, 400);
         let c = level(l.used);
-        ui.text(x0, cy, &fill("{} limit", &limit_label(&l.label)), 11.0, 500, white(0xB0), 0.0);
+        ui.text(x0, cy, &fill("{} limit", &limit_label(&l.label)), 11.0, 500, ui.ink(0xB0), 0.0);
         let pct = format!("{:.0}%", l.used);
         let pw = ui.text_w(&pct, 11.0, 600);
         ui.text(x0 + iw - pw, cy, &pct, 11.0, 600, a(c, 255), 0.0);
         cy += lab_h + 5.0;
-        ui.fill(x0, cy, iw, 5.0, 2.5, white(0x14));
+        ui.fill(x0, cy, iw, 5.0, 2.5, ui.ink(0x14));
         let fw = (iw * (l.used.clamp(0.0, 100.0) / 100.0) as f32).max(if l.used > 0.0 { 5.0 } else { 0.0 });
         ui.fill(x0, cy, fw, 5.0, 2.5, a(c, 255));
         cy += 5.0 + 6.0;
@@ -236,14 +236,14 @@ impl AiFly {
         if l.resets_at > now {
             sub += &fill("  ·  resets in {}", &span(l.resets_at - now));
         }
-        ui.text(x0, cy, &sub, 10.5, 400, white(0x80), iw);
+        ui.text(x0, cy, &sub, 10.5, 400, ui.ink(0x80), iw);
         cy += sub_h;
         if l.d30 > 0.0 {
             // where the 30-minute pace ends up before the window resets
             let per_s = l.d30 / 1800.0;
             let eta = ((100.0 - l.used).max(0.0) / per_s) as i64;
             let (line, col) = if l.resets_at > now && eta >= l.resets_at - now {
-                (t("At this pace it lasts until the reset").to_string(), white(0x80))
+                (t("At this pace it lasts until the reset").to_string(), ui.ink(0x80))
             } else {
                 (fill("At this pace the limit is hit in {}", &span(eta)), a(if eta < 3600 { RED } else { AMBER }, 255))
             };
@@ -260,6 +260,9 @@ impl Content for AiFly {
     }
     fn padding(&self) -> (f32, f32) {
         (16.0, 14.0)
+    }
+    fn paper(&self) -> bool {
+        true
     }
     fn period_ms(&self) -> u32 {
         2000
@@ -281,14 +284,14 @@ impl Content for AiFly {
     fn draw(&mut self, ui: &mut Ui) -> f32 {
         let w = ui.w;
         let Some(s) = self.sum.clone() else {
-            ui.text_mid(0.0, 10.0, t("AI Usage"), 13.5, 600, white(0xF2), 0.0);
-            return 20.0 + 12.0 + ui.text(0.0, 32.0, t("Reading logs…"), 11.5, 400, white(0x80), 0.0).min(0.0) + ui.line_h(11.5, 400);
+            ui.text_mid(0.0, 10.0, t("AI Usage"), 13.5, 600, ui.ink(0xF2), 0.0);
+            return 20.0 + 12.0 + ui.text(0.0, 32.0, t("Reading logs…"), 11.5, 400, ui.ink(0x80), 0.0).min(0.0) + ui.line_h(11.5, 400);
         };
         let now = ai_usage::now();
         let r5 = s.rate5();
 
         // header + chip
-        ui.text_mid(0.0, 10.0, t("AI Usage"), 13.5, 600, white(0xF2), 0.0);
+        ui.text_mid(0.0, 10.0, t("AI Usage"), 13.5, 600, ui.ink(0xF2), 0.0);
         let (chip, tint) = if r5 > 0.0 { (t("Burning"), AMBER) } else { (t("Idle"), GREY) };
         let cw = ui.text_w(chip, 11.0, 600) + 16.0;
         ui.fill(w - cw, 10.0 - 9.5, cw, 19.0, 9.0, a(tint, 0x26));
@@ -297,12 +300,12 @@ impl Content for AiFly {
 
         // hero: combined tok/s over 5 min
         let big_h = ui.line_h(34.0, 600);
-        let bw = ui.text(0.0, y, &rate(r5), 34.0, 600, white(255), 0.0);
+        let bw = ui.text(0.0, y, &rate(r5), 34.0, 600, ui.ink(255), 0.0);
         let small_h = ui.line_h(15.0, 500);
-        ui.text(bw + 5.0, y + big_h - 7.0 - small_h, "tok/s", 15.0, 500, white(0x8C), 0.0);
+        ui.text(bw + 5.0, y + big_h - 7.0 - small_h, "tok/s", 15.0, 500, ui.ink(0x8C), 0.0);
         y += big_h - 3.0;
         let line = fill("last 5 min  ·  30-min average {} tok/s", &rate(s.rate30()));
-        ui.text(0.0, y, &line, 12.0, 400, white(0x99), w);
+        ui.text(0.0, y, &line, 12.0, 400, ui.ink(0x99), w);
         y += ui.line_h(12.0, 400) + 14.0;
 
         // last 24 hours, stacked per hour
@@ -314,7 +317,7 @@ impl Content for AiFly {
         let bw = (w - 23.0 * 3.0) / 24.0;
         for (i, (cl, cx)) in hours.iter().enumerate() {
             let x = i as f32 * (bw + 3.0);
-            ui.fill(x, y, bw, chart_h, 2.0, white(0x08));
+            ui.fill(x, y, bw, chart_h, 2.0, ui.ink(0x08));
             let h1 = chart_h * *cl as f32 / max;
             let h2 = chart_h * *cx as f32 / max;
             if h1 > 0.0 {
@@ -326,12 +329,12 @@ impl Content for AiFly {
         }
         y += chart_h + 5.0;
         let lh = ui.line_h(10.5, 400);
-        ui.text(0.0, y, t("24 h ago"), 10.5, 400, white(0x66), 0.0);
+        ui.text(0.0, y, t("24 h ago"), 10.5, 400, ui.ink(0x66), 0.0);
         let peak = fill("peak {} tok/h", &compact(max as f64));
         let pw = ui.text_w(&peak, 10.5, 400);
-        ui.text((w - pw) / 2.0, y, &peak, 10.5, 400, white(0x66), 0.0);
+        ui.text((w - pw) / 2.0, y, &peak, 10.5, 400, ui.ink(0x66), 0.0);
         let nw = ui.text_w(t("now"), 10.5, 400);
-        ui.text(w - nw, y, t("now"), 10.5, 400, white(0x66), 0.0);
+        ui.text(w - nw, y, t("now"), 10.5, 400, ui.ink(0x66), 0.0);
         y += lh + 12.0;
 
         // sessions with tokens in the last 30 minutes
@@ -350,7 +353,7 @@ impl Content for AiFly {
             any = true;
         }
         if !any {
-            y += ui.text_wrap(0.0, y, t("No Claude Code or Codex logs from the last 7 days."), 11.5, 400, white(0x80), w) + 8.0;
+            y += ui.text_wrap(0.0, y, t("No Claude Code or Codex logs from the last 7 days."), 11.5, 400, ui.ink(0x80), w) + 8.0;
         }
 
         // note
@@ -362,10 +365,10 @@ impl Content for AiFly {
         } else {
             t("Read from local logs. Codex limits are its own server reports; Claude's percentage is estimated from ClaudeLimit5h.")
         };
-        y += ui.text_wrap(0.0, y, note, 10.5, 400, white(0x66), w);
+        y += ui.text_wrap(0.0, y, note, 10.5, 400, ui.ink(0x66), w);
         y += 6.0;
         let hov = ui.row(1, -6.0, y - 3.0, ui.text_w(t("Open config.json"), 11.0, 500) + 12.0, ui.line_h(11.0, 500) + 6.0);
-        ui.text(0.0, y, t("Open config.json"), 11.0, 500, if hov { white(0xF2) } else { (0x0A, 0x84, 0xFF, 255) }, 0.0);
+        ui.text(0.0, y, t("Open config.json"), 11.0, 500, if hov { ui.ink(0xF2) } else { (0x0A, 0x84, 0xFF, 255) }, 0.0);
         y + ui.line_h(11.0, 500)
     }
 }

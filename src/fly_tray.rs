@@ -3,7 +3,7 @@
 
 use std::time::Instant;
 
-use crate::flyout::{white, Cmd, Content, Spot, Ui};
+use crate::flyout::{Cmd, Content, Spot, Ui};
 use crate::i18n::t;
 use crate::tray;
 
@@ -47,6 +47,9 @@ impl Content for TrayFly {
     fn width(&self) -> f32 {
         5.0 * CELL + 2.0 * 14.0 + 2.0 * 13.0 + 4.0
     }
+    fn paper(&self) -> bool {
+        true
+    }
 
     fn opened(&mut self, hwnd: isize) {
         self.hosted = tray::start(hwnd);
@@ -74,10 +77,10 @@ impl Content for TrayFly {
             let hot_tip = self.hot.and_then(|id| visible.get(id.wrapping_sub(ID_ICON) as usize)).map(|i| match i.tip.lines().next().map(str::trim).filter(|t| !t.is_empty()) { Some(t) => t.to_string(), None => i.name.clone() }).filter(|t| !t.is_empty());
             if n > 0 {
                 let cw = ui.text_w(&n.to_string(), 11.5, 400);
-                ui.text_mid(w - 2.0 - cw, 9.0, &n.to_string(), 11.5, 400, white(0x80), cw + 2.0);
+                ui.text_mid(w - 2.0 - cw, 9.0, &n.to_string(), 11.5, 400, ui.ink(0x80), cw + 2.0);
             }
             let title = hot_tip.unwrap_or_else(|| t("Background apps").to_string());
-            ui.text_mid(2.0, 9.0, &title, 13.0, 600, white(0xF2), w - 34.0);
+            ui.text_mid(2.0, 9.0, &title, 13.0, 600, ui.ink(0xF2), w - 34.0);
             let mut y = 22.0;
             if n == 0 {
                 let msg = if !self.hosted {
@@ -88,7 +91,7 @@ impl Content for TrayFly {
                     t("Nothing running in the background.")
                 };
                 y += 6.0;
-                let lh = ui.text_wrap(4.0, y, msg, 12.0, 400, white(0x80), w - 8.0);
+                let lh = ui.text_wrap(4.0, y, msg, 12.0, 400, ui.ink(0x80), w - 8.0);
                 return y + lh + 2.0;
             }
             let ch = CELL - 6.0;
@@ -96,7 +99,7 @@ impl Content for TrayFly {
                 let (cx, cy) = ((i % 5) as f32 * CELL, y + (i / 5) as f32 * ch);
                 let id = ID_ICON + i as u32;
                 if ui.hit(id, cx, cy, CELL, ch) {
-                    ui.fill(cx, cy, CELL, ch, 9.0, white(0x24));
+                    ui.fill(cx, cy, CELL, ch, 9.0, ui.ink(0x24));
                 }
                 if let Some(img) = &ic.image {
                     if !ic.flash {
@@ -177,5 +180,20 @@ impl Content for TrayFly {
             }
         });
         Cmd::None
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The tray grid on the light panel: target/tray_light.png (cargo test tray_light_snapshot -- --ignored).
+    #[test]
+    #[ignore]
+    fn tray_light_snapshot() {
+        let mut f = TrayFly::new();
+        let (w, h, px) = crate::flyout::snapshot(&mut f, 1.25);
+        let path = format!(r"{}\target\tray_light.png", env!("CARGO_MANIFEST_DIR"));
+        assert!(crate::gfx::save_png(&path, w, h, &px));
     }
 }

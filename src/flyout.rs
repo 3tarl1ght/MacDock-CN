@@ -4,7 +4,12 @@
 //! The panels draw themselves immediate-mode: every redraw a `Content` paints into a `Ui` and names the
 //! clickable spots it drew, so hit-testing always matches what is on screen.
 
-use tiny_skia::{Color, FillRule, LineCap, Paint, PathBuilder, Pixmap, PixmapPaint, Stroke, Transform};
+use std::sync::Arc;
+
+use tiny_skia::{
+    Color, FillRule, GradientStop, LineCap, LinearGradient, Paint, PathBuilder, Pixmap, PixmapPaint, Point, SpreadMode, Stroke,
+    Transform,
+};
 use windows::core::w;
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
@@ -16,6 +21,9 @@ use crate::{push, Ev};
 
 pub const MARGIN: f32 = 13.0; // shadow room around the panel
 const PANEL_FILL: (u8, u8, u8, u8) = (0x1C, 0x1C, 0x1F, 0xF2);
+/// Menu-bar panels in the light appearance: frosted paper, a touch cool.
+const PAPER_FILL: (u8, u8, u8, u8) = (0xFA, 0xFA, 0xFC, 0xF7);
+const PAPER_EDGE: (u8, u8, u8, u8) = (0x18, 0x1B, 0x22, 0x1E);
 pub const ACCENT: (u8, u8, u8) = (0x0A, 0x84, 0xFF);
 pub const ACCENT4: (u8, u8, u8, u8) = (0x0A, 0x84, 0xFF, 0xFF);
 const WM_MOUSELEAVE: u32 = 0x02A3;
@@ -134,6 +142,10 @@ thread_local! {
     /// Images already scaled to a size, keyed by the source's address, a sample of its pixels and the size:
     /// a full-screen Launchpad draws 35 icons a frame and scaling them each time was most of a frame.
     static SCALED: std::cell::RefCell<std::collections::HashMap<(usize, u64, u32, u32), std::rc::Rc<Pixmap>>> = Default::default();
+    /// The panel being painted is light: text helpers (`Ui::ink`) draw dark ink instead of white.
+    static PAPER: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    /// What is behind a floating panel, blurred: its glass modules are cut from this.
+    static GLASS_BG: std::cell::RefCell<Option<Arc<Pixmap>>> = const { std::cell::RefCell::new(None) };
 }
 
 fn scaled(img: &Pixmap, dw: u32, dh: u32) -> Option<std::rc::Rc<Pixmap>> {
@@ -191,6 +203,49 @@ pub struct Spot {
 impl Ui<'_> {
     fn tf(&self) -> Transform {
         Transform::from_row(self.s, 0.0, 0.0, self.s, self.ox * self.s, self.oy * self.s)
+    }
+
+    /// Text and hairline colour: dark ink on paper, white on the dark glass panels.
+    pub fn ink(&self, a: u8) -> (u8, u8, u8, u8) {
+        if PAPER.with(std::cell::Cell::get) {
+            (0x1B, 0x1C, 0x20, a)
+        } else {
+            white(a)
+        }
+    }
+
+    /// A Liquid Glass control: the blurred screen behind the panel, bent at the rim, with a white-to-tint wash
+    /// and a specular edge. Falls back to flat translucent glass when there is no capture.
+    pub fn glass_tile(&mut self, x: f32, y: f32, w: f32, h: f32, r: f32, tint: (u8, u8, u8)) {
+        let s = self.s;
+        let (dx, dy, dw, dh) = ((self.ox + x) * s, (self.oy + y) * s, w * s, h * s);
+        let bd = GLASS_BG.with(|b| b.borrow().clone());
+        let paper = PAPER.with(std::cell::Cell::get);
+        let _ = tint;
+        let mut drawn = false;
+        if let Some(bd) = bd {
+            // exactly the dock / desktop-widget recipe: lens + one wash, no extra shadow or outline
+            let band = (16.0 * s).min(dh * 0.35).max(2.0);
+            if let Some((mut g, gx, gy)) = gfx::liquid_glass(&bd, dx, dy, dw, dh, r * s, band, (0.0, 0.0), (0.0, 0.0)) {
+                let gh = g.height() as f32;
+                if paper {
+                    gfx::white_wash(&mut g, 0.0, gh, 0x72, 0x3C);
+                } else {
+                    gfx::shade_wash(&mut g, 0.0, gh, (0x20, 0x20, 0x24, 0x40), 0x20, 0x0E);
+                }
+                self.pm.draw_pixmap(gx, gy, g.as_ref(), &PixmapPaint::default(), Transform::identity(), None);
+                drawn = true;
+            }
+        }
+        if !drawn {
+            if paper {
+                self.fill(x, y, w, h, r, white(0x86));
+                self.outline(x, y, w, h, r, 1.0, white(0xB0));
+            } else {
+                self.fill(x, y, w, h, r, (tint.0, tint.1, tint.2, 0x42));
+                self.outline(x, y, w, h, r, 1.0, white(0x38));
+            }
+        }
     }
 
     /// Draw `f` into a layer clipped to (`x`, `y`, `w`, `h`), then put it down at `opacity`, scaled by `zoom`
@@ -376,7 +431,7 @@ impl Ui<'_> {
     pub fn row(&mut self, id: u32, x: f32, y: f32, w: f32, h: f32) -> bool {
         let hov = self.hit(id, x, y, w, h);
         if hov {
-            self.fill(x, y, w, h, 8.0, white(0x1C));
+            self.fill(x, y, w, h, 8.0, self.ink(0x1C));
         }
         hov
     }
@@ -397,13 +452,13 @@ impl Ui<'_> {
 
     pub fn divider(&mut self, y: f32) {
         let w = self.w;
-        self.fill(0.0, y, w, 1.0, 0.0, white(0x1A));
+        self.fill(0.0, y, w, 1.0, 0.0, self.ink(0x1A));
     }
 
     /// macOS switch, 36x20 at (x, y).
     pub fn switch(&mut self, id: u32, x: f32, y: f32, on: bool) {
         self.hit(id, x, y, 36.0, 20.0);
-        let track = if on { (ACCENT.0, ACCENT.1, ACCENT.2, 255) } else { white(0x40) };
+        let track = if on { (ACCENT.0, ACCENT.1, ACCENT.2, 255) } else { self.ink(0x40) };
         self.fill(x, y, 36.0, 20.0, 10.0, track);
         let kx = if on { x + 36.0 - 18.0 } else { x + 2.0 };
         self.circle(kx + 8.0, y + 11.0, 8.0, (0, 0, 0, 0x30));
@@ -456,6 +511,14 @@ pub trait Content {
     /// Panel padding (left/right, top/bottom).
     fn padding(&self) -> (f32, f32) {
         (14.0, 14.0)
+    }
+    /// Light paper instead of the dark glass sheet.
+    fn paper(&self) -> bool {
+        false
+    }
+    /// No sheet at all: the content draws floating glass modules straight onto the desktop (Control Center).
+    fn floating(&self) -> bool {
+        false
     }
     /// Paint everything; return the content height.
     fn draw(&mut self, ui: &mut Ui) -> f32;
@@ -619,6 +682,9 @@ pub struct Flyout {
     /// the blurred screen behind a growing glass window, and the panel height its glass was cut for
     under: Option<Pixmap>,
     glass_h: f32,
+    /// the blurred screen behind a floating panel (Control Center), for its glass modules
+    backdrop: Option<Arc<Pixmap>>,
+    backdrop_at: (i32, i32, u32, u32),
     tracking: bool,
     pub stay_open: bool,
     /// a window panel: stays open, can be dragged, minimized and zoomed to fill the screen
@@ -647,7 +713,8 @@ impl Flyout {
         let screen_w_px = unsafe { GetSystemMetrics(SM_CXSCREEN) };
         let mut f = Flyout {
             hwnd, kind, content, dpi: dpi as f32, right_px, top_px, screen_w_px, pos: (0, 0), mouse: None, hot: None,
-            press: None, spots: Vec::new(), surface: None, stage_pm: None, glass: None, under: None, glass_h: 0.0, tracking: false, stay_open: window, window, moved: None,
+            press: None, spots: Vec::new(), surface: None, stage_pm: None, glass: None, under: None, glass_h: 0.0,
+            backdrop: None, backdrop_at: (0, 0, 0, 0), tracking: false, stay_open: window, window, moved: None,
             full: false, view: (dpi as f32, 0.0, 0.0), stage: false, born: std::time::Instant::now(), anim_timer: false, last_anim: std::time::Instant::now(),
             scroll: 0.0, overflow: 0.0,
         };
@@ -953,6 +1020,8 @@ impl Flyout {
     }
 
     fn render_glass(&mut self, ch: f32) {
+        PAPER.with(|p| p.set(false));
+        GLASS_BG.with(|b| *b.borrow_mut() = None);
         let w = self.content.width() - 2.0 * MARGIN;
         let (padx, pady) = self.content.padding();
         let s = self.dpi;
@@ -1023,6 +1092,9 @@ impl Flyout {
         if let Some(ch) = self.content.glass() {
             return self.render_glass(ch);
         }
+        let paper = self.content.paper();
+        let floating = self.content.floating();
+        PAPER.with(|p| p.set(paper));
         let w = self.content.width() - 2.0 * MARGIN; // the width includes the shadow margin, as in Flyout.cs
         let (padx, pady) = self.content.padding();
         let s = self.dpi;
@@ -1031,6 +1103,7 @@ impl Flyout {
         let max_h = 1000.0; // the tallest a panel measures; a shorter screen cuts it further below
         let (pw, ph_max) = (((w + 2.0 * MARGIN) * s).ceil() as u32, ((max_h + 2.0 * MARGIN) * s).ceil() as u32);
         let (ox, oy) = (MARGIN + padx, MARGIN + pady);
+        GLASS_BG.with(|b| *b.borrow_mut() = None);
         // panel first at full height guess, then content; redrawn below once the height is known
         let mut spots = Vec::new();
         let ch = {
@@ -1047,25 +1120,77 @@ impl Flyout {
         self.scroll = self.scroll.clamp(0.0, self.overflow);
         let total_h = ((panel_h + 2.0 * MARGIN) * s).ceil() as u32;
         let Some(mut pm) = Pixmap::new(pw, total_h) else { return };
-        // shadow + panel
-        if let Some(path) = gfx::rrect(MARGIN * s, MARGIN * s, w * s, panel_h * s, 16.0 * s) {
-            if let Some((sh, sx, sy)) = gfx::shadow(&path, 13.0 * s, (0, 0, 0, 0x80)) {
-                pm.draw_pixmap(sx.round() as i32, (sy + 6.0 * s).round() as i32, sh.as_ref(), &PixmapPaint::default(), Transform::identity(), None);
+        // right-align under the anchor, inside the screen (needed before the glass backdrop is read)
+        let win_w = pw as i32;
+        let x = if self.kind.centred() {
+            (self.screen_w_px - win_w) / 2
+        } else {
+            self.right_px + (MARGIN * s) as i32 - win_w
+        };
+        let x = x.min(self.screen_w_px - win_w - (4.0 * s) as i32).max((8.0 * s) as i32);
+        let y = self.top_px - (7.0 * s) as i32;
+        let (x, y) = self.moved.unwrap_or((x, y));
+        self.pos = (x, y);
+        if floating || paper {
+            let key = (x, y, pw, total_h);
+            if self.backdrop.is_none() || self.backdrop_at != key {
+                if let Some(mut bd) = gfx::capture_screen(x, y, pw, total_h) {
+                    gfx::blur(&mut bd, if floating { 6.0 } else { 16.0 } * s);
+                    self.backdrop = Some(Arc::new(bd));
+                    self.backdrop_at = key;
+                }
             }
-            // clear the panel area so the translucent fill isn't darkened by the shadow under it
-            let mut clear = Paint::default();
-            clear.blend_mode = tiny_skia::BlendMode::Clear;
-            pm.fill_path(&path, &clear, FillRule::Winding, Transform::identity(), None);
-            let mut paint = Paint::default();
-            paint.set_color(rgba(PANEL_FILL));
-            paint.anti_alias = true;
-            pm.fill_path(&path, &paint, FillRule::Winding, Transform::identity(), None);
+        } else {
+            self.backdrop = None;
         }
-        if let Some(p) = gfx::rrect(MARGIN * s + 0.5 * s, MARGIN * s + 0.5 * s, w * s - s, panel_h * s - s, 15.5 * s) {
-            let mut paint = Paint::default();
-            paint.set_color(rgba(white(0x2A)));
-            paint.anti_alias = true;
-            pm.stroke_path(&p, &paint, &Stroke { width: s, ..Default::default() }, Transform::identity(), None);
+        GLASS_BG.with(|b| *b.borrow_mut() = if floating { self.backdrop.clone() } else { None });
+        // shadow + sheet (a floating panel draws only its own glass modules; the window stays transparent)
+        if !floating {
+            if let Some(path) = gfx::rrect(MARGIN * s, MARGIN * s, w * s, panel_h * s, 16.0 * s) {
+                if let Some((sh, sx, sy)) = gfx::shadow(&path, 13.0 * s, (0, 0, 0, if paper { 0x38 } else { 0x80 })) {
+                    pm.draw_pixmap(sx.round() as i32, (sy + 6.0 * s).round() as i32, sh.as_ref(), &PixmapPaint::default(), Transform::identity(), None);
+                }
+                let mut clear = Paint::default();
+                clear.blend_mode = tiny_skia::BlendMode::Clear;
+                pm.fill_path(&path, &clear, FillRule::Winding, Transform::identity(), None);
+                let mut paint = Paint::default();
+                paint.anti_alias = true;
+                if paper {
+                    // the blurred desktop under the sheet, so the white veil is frosted glass rather than paint
+                    if let Some(bd) = self.backdrop.as_ref() {
+                        let mut base = Pixmap::new(pw, total_h).unwrap();
+                        base.draw_pixmap(0, 0, bd.as_ref().as_ref(), &PixmapPaint::default(), Transform::identity(), None);
+                        if let Some(mut mask) = tiny_skia::Mask::new(pw, total_h) {
+                            mask.fill_path(&path, FillRule::Winding, true, Transform::identity());
+                            base.apply_mask(&mask);
+                            pm.draw_pixmap(0, 0, base.as_ref(), &PixmapPaint::default(), Transform::identity(), None);
+                        }
+                    }
+                    if let Some(shader) = LinearGradient::new(
+                        Point::from_xy(0.0, MARGIN * s),
+                        Point::from_xy(0.0, (MARGIN + panel_h) * s),
+                        vec![
+                            GradientStop::new(0.0, Color::from_rgba8(0xFF, 0xFF, 0xFF, if self.backdrop.is_some() { 0xE2 } else { PAPER_FILL.3 })),
+                            GradientStop::new(1.0, Color::from_rgba8(0xEC, 0xEE, 0xF2, if self.backdrop.is_some() { 0xD2 } else { PAPER_FILL.3 })),
+                        ],
+                        SpreadMode::Pad,
+                        Transform::identity(),
+                    ) {
+                        paint.shader = shader;
+                    } else {
+                        paint.set_color(rgba(PAPER_FILL));
+                    }
+                } else {
+                    paint.set_color(rgba(PANEL_FILL));
+                }
+                pm.fill_path(&path, &paint, FillRule::Winding, Transform::identity(), None);
+            }
+            if let Some(p) = gfx::rrect(MARGIN * s + 0.5 * s, MARGIN * s + 0.5 * s, w * s - s, panel_h * s - s, 15.5 * s) {
+                let mut paint = Paint::default();
+                paint.set_color(rgba(if paper { PAPER_EDGE } else { white(0x2A) }));
+                paint.anti_alias = true;
+                pm.stroke_path(&p, &paint, &Stroke { width: s, ..Default::default() }, Transform::identity(), None);
+            }
         }
         spots.clear();
         if self.full {
@@ -1088,18 +1213,6 @@ impl Flyout {
         }
         self.spots = spots;
         self.view = (s, ox, oy);
-
-        // right-align under the anchor, inside the screen
-        let win_w = pw as i32;
-        let x = if self.kind.centred() {
-            (self.screen_w_px - win_w) / 2 // a window of its own, not under a menu bar item
-        } else {
-            self.right_px + (MARGIN * s) as i32 - win_w
-        };
-        let x = x.min(self.screen_w_px - win_w - (4.0 * s) as i32).max((8.0 * s) as i32);
-        let y = self.top_px - (7.0 * s) as i32;
-        let (x, y) = self.moved.unwrap_or((x, y));
-        self.pos = (x, y);
         self.content.placed(&self.spots, (x + (ox * s) as i32, y + (oy * s) as i32), s);
 
         if self.surface.as_ref().is_none_or(|sf| sf.w != pw || sf.h != total_h) {
@@ -1127,6 +1240,8 @@ impl Flyout {
 
     /// Full screen: an opaque backdrop over the whole monitor, the panel's content scaled up in its middle.
     fn render_full(&mut self, w: f32, panel_h: f32, padx: f32, pady: f32) {
+        PAPER.with(|p| p.set(false));
+        GLASS_BG.with(|b| *b.borrow_mut() = None);
         let (sw, sh) = unsafe { (GetSystemMetrics(SM_CXSCREEN), GetSystemMetrics(SM_CYSCREEN)) };
         let Some(mut pm) = Pixmap::new(sw as u32, sh as u32) else { return };
         pm.fill(Color::from_rgba8(0x1C, 0x1C, 0x1E, 0xFF));
@@ -1195,6 +1310,10 @@ pub fn snapshot(content: &mut dyn Content, s: f32) -> (u32, u32, Vec<u8>) {
     let (padx, pady) = content.padding();
     let cw = w - 2.0 * padx;
     let pw = ((w + 2.0 * MARGIN) * s).ceil() as u32;
+    let paper = content.paper();
+    let floating = content.floating();
+    PAPER.with(|p| p.set(paper));
+    GLASS_BG.with(|b| *b.borrow_mut() = None);
     let mut spots = Vec::new();
     let mut scratch = Pixmap::new(pw, (1200.0 * s) as u32).unwrap();
     let ch = {
@@ -1203,12 +1322,59 @@ pub fn snapshot(content: &mut dyn Content, s: f32) -> (u32, u32, Vec<u8>) {
     };
     let panel_h = ch + 2.0 * pady;
     let ph = ((panel_h + 2.0 * MARGIN) * s).ceil() as u32;
-    let mut pm = Pixmap::new(pw, ph).unwrap();
-    pm.fill(Color::from_rgba8(0x40, 0x30, 0x28, 255));
-    if let Some(path) = gfx::rrect(MARGIN * s, MARGIN * s, w * s, panel_h * s, 16.0 * s) {
+    // wallpaper-ish backdrop, so glass and paper edges are judged against something real
+    let mut bg = Pixmap::new(pw, ph).unwrap();
+    if let Some(rect) = tiny_skia::Rect::from_xywh(0.0, 0.0, pw as f32, ph as f32) {
         let mut paint = Paint::default();
-        paint.set_color(rgba(PANEL_FILL));
+        if let Some(shader) = LinearGradient::new(
+            Point::from_xy(0.0, 0.0),
+            Point::from_xy(pw as f32, ph as f32),
+            vec![
+                GradientStop::new(0.0, Color::from_rgba8(0x1C, 0x2A, 0x44, 255)),
+                GradientStop::new(0.55, Color::from_rgba8(0x47, 0x5C, 0x78, 255)),
+                GradientStop::new(1.0, Color::from_rgba8(0xC7, 0xB2, 0x9C, 255)),
+            ],
+            SpreadMode::Pad,
+            Transform::identity(),
+        ) {
+            paint.shader = shader;
+            bg.fill_rect(rect, &paint, Transform::identity(), None);
+        }
+    }
+    let mut pm = bg.clone();
+    let mut frosted = bg.clone();
+    gfx::blur(&mut frosted, if floating { 6.0 } else { 12.0 } * s);
+    if floating {
+        GLASS_BG.with(|b| *b.borrow_mut() = Some(Arc::new(frosted)));
+    } else if let Some(path) = gfx::rrect(MARGIN * s, MARGIN * s, w * s, panel_h * s, 16.0 * s) {
+        if paper {
+            if let Some(mut mask) = tiny_skia::Mask::new(pw, ph) {
+                mask.fill_path(&path, FillRule::Winding, true, Transform::identity());
+                let mut under = frosted;
+                under.apply_mask(&mask);
+                pm.draw_pixmap(0, 0, under.as_ref(), &PixmapPaint::default(), Transform::identity(), None);
+            }
+        }
+        let mut paint = Paint::default();
         paint.anti_alias = true;
+        if paper {
+            if let Some(shader) = LinearGradient::new(
+                Point::from_xy(0.0, MARGIN * s),
+                Point::from_xy(0.0, (MARGIN + panel_h) * s),
+                vec![
+                    GradientStop::new(0.0, Color::from_rgba8(0xFF, 0xFF, 0xFF, 0xE2)),
+                    GradientStop::new(1.0, Color::from_rgba8(0xEC, 0xEE, 0xF2, 0xD2)),
+                ],
+                SpreadMode::Pad,
+                Transform::identity(),
+            ) {
+                paint.shader = shader;
+            } else {
+                paint.set_color(rgba(PAPER_FILL));
+            }
+        } else {
+            paint.set_color(rgba(PANEL_FILL));
+        }
         pm.fill_path(&path, &paint, FillRule::Winding, Transform::identity(), None);
     }
     let mut ui = Ui { pm: &mut pm, s, ox: MARGIN + padx, oy: MARGIN + pady, mouse: None, pressed: None, spots: &mut spots, w: cw, fs: s, still: true };

@@ -1,7 +1,7 @@
 //! macOS-style menu bar (port of MenuBarWindow.cs): Windows logo menu, the active app's name, generic app
 //! menus that send real shortcuts to it, then status items (tray chevron, battery, network, search, Control
-//! Center) and the clock. One layered window across the top of the primary screen with an acrylic accent
-//! behind it, reserved as an AppBar so maximized windows stop under it. Drawn only when something changes.
+//! Center) and the clock. One layered window across the top of the primary screen, transparent like macOS 27's
+//! clear menu bar, reserved as an AppBar so maximized windows stop under it. Drawn only when something changes.
 
 use std::collections::HashMap;
 use std::time::Duration;
@@ -667,6 +667,7 @@ impl MenuBar {
                 unsafe {
                     let _ = KillTimer(self.hwnd, TIMER_DISPLAY);
                 }
+                self.load_frost();
                 self.place();
             }
             BarEv::Timer(TIMER_WALLPAPER) => {
@@ -1124,8 +1125,9 @@ impl MenuBar {
         }
         let dpi = self.dpi as f32;
         let mut pm = Pixmap::new(w, h).unwrap();
-        // macOS 26: no bar at all, the content sits on the wallpaper. The bar's own pixels stay at alpha 1 so
-        // the whole strip still takes clicks; hover / open highlights go on that layer, under the content.
+        // macOS 27's default: no bar at all, the content sits straight on the wallpaper. The bar's own pixels stay
+        // at alpha 1 so the whole strip still takes clicks; hover / open highlights go on this layer, under the
+        // content.
         pm.fill(Color::from_rgba8(0, 0, 0, 1));
         let mut content = Pixmap::new(w, h).unwrap();
         for (i, s) in self.slots.iter().enumerate() {

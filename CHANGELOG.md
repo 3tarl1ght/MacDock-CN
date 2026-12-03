@@ -11,6 +11,27 @@ Each release on GitHub uses its section from this file as its notes.
 
 暂无。
 
+## [0.10.0] - 2026-12-04
+
+### 新增
+- 控制中心按 macOS 27 的浅色 Liquid Glass 重做：Wi-Fi、蓝牙、深色模式、电源模式是独立的浅色玻璃
+  模块，另外有显示器、声音两条细轨滑杆和正在播放卡片。模块直接复用程序坞 / 桌面小组件的
+  `liquid_glass` 加 `white_wash` 配方，不再额外叠阴影或描边。
+- 玻璃透镜加入逐通道折射（红、蓝通道走不同光程），边缘会出现很淡的色散；同时保留上缘高光和下缘
+  暗边，接近 macOS 的玻璃厚度感。
+- 声音模块只有右上角的圆形 `›` 按钮会打开 Windows 音量混合器；标题和喇叭图标不再抢点击，拖动
+  滑杆只调节总音量。
+- 菜单栏下拉面板（Wi-Fi、后台应用、电池、日历、AI 用量）和右键菜单改用打开时截取的桌面背景做
+  磨砂：半透明白色面板 + 背景模糊，分隔线、勾选和快捷键提示保持浅色主题；悬停改成 macOS 的实心
+  蓝色选中条和白色文字。
+- 菜单栏本身改回 macOS 27 的**完全透明**：不再铺整条模糊底色或底边，文字颜色仍按壁纸明暗自动
+  切换，暗壁纸用白色文字加柔和阴影。
+
+### 说明
+- 玻璃效果用打开面板时截取的桌面背景做模糊、折射和逐通道色散，近似 macOS 的系统级液态玻璃；
+  面板打开后如果后面的窗口移动，玻璃不会实时更新。色散和折射是屏幕空间近似，不是系统级实时
+  光学。
+
 ## [0.9.2] - 2026-12-03
 
 ### 新增
@@ -499,6 +520,7 @@ attention bounce, recent apps and a Downloads stack) and menu bar (battery, Wi-F
 AI usage flyouts) for Windows 11, written in Rust.
 
 [Unreleased]: https://github.com/3tarl1ght/MacDock-CN/compare/v0.9.2...master
+[0.10.0]: https://github.com/3tarl1ght/MacDock-CN/compare/v0.9.2...v0.10.0
 [0.9.2]: https://github.com/3tarl1ght/MacDock-CN/compare/v0.9.1...v0.9.2
 [0.9.1]: https://github.com/3tarl1ght/MacDock-CN/compare/v0.9.0...v0.9.1
 [0.9.0]: https://github.com/3tarl1ght/MacDock-CN/compare/v0.8.9...v0.9.0

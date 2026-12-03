@@ -15,8 +15,6 @@ use crate::i18n::t;
 use crate::menubar::net;
 use crate::sysctl;
 
-const OFF: (u8, u8, u8, u8) = (255, 255, 255, 0x30);
-
 const ID_WIFI_DOT: u32 = 1;
 const ID_WIFI_TEXT: u32 = 2;
 const ID_BT_DOT: u32 = 3;
@@ -192,9 +190,9 @@ impl ControlCenter {
         }
     }
 
-    fn slider_value(&self, id: u32, fx: f32, w: f32) -> f32 {
+    fn slider_value(&self, id: u32, fx: f32, _w: f32) -> f32 {
         let _ = id;
-        ((fx * w - 6.0) / (w - 12.0).max(1.0)).clamp(0.0, 1.0)
+        fx.clamp(0.0, 1.0)
     }
 
     fn set_slider(&mut self, id: u32, v: f32) {
@@ -232,6 +230,12 @@ impl Content for ControlCenter {
     }
     fn padding(&self) -> (f32, f32) {
         (10.0, 10.0)
+    }
+    fn paper(&self) -> bool {
+        true
+    }
+    fn floating(&self) -> bool {
+        true
     }
     fn period_ms(&self) -> u32 {
         2000
@@ -338,27 +342,27 @@ impl Content for ControlCenter {
     fn draw(&mut self, ui: &mut Ui) -> f32 {
         let w = ui.w;
         let st = self.st.lock().unwrap();
-        let col = (w - 8.0) / 2.0;
-        let row_h = 32.0;
+        let gap = 8.0;
+        let col = (w - gap) / 2.0;
+        let row_h = 52.0;
 
-        // connectivity tile (two rows) and two square tiles beside it
-        let right_h = 2.0 * (10.0 + row_h + 10.0) + 8.0;
-        tile(ui, 0.0, 0.0, col, right_h);
+        // Four floating glass capsules: connectivity on the left, appearance/power on the right.
         let wifi_sub = wifi_state(&st.wifi_sub);
-        toggle(ui, 10.0, 10.0, col - 20.0, '\u{E701}', t("Wi-Fi"), &wifi_sub, st.wifi_on, ID_WIFI_DOT, ID_WIFI_TEXT);
+        module(ui, 0.0, 0.0, col, row_h, (0x5A, 0x9B, 0xF0));
+        toggle(ui, 12.0, 6.0, col - 24.0, '\u{E701}', t("Wi-Fi"), &wifi_sub, st.wifi_on, ID_WIFI_DOT, ID_WIFI_TEXT);
         let bt_sub = match st.bt {
             None if st.bt_looked => t("Unavailable"),
             None => "",
             Some(true) => t("On"),
             Some(false) => t("Off"),
         };
-        toggle(ui, 10.0, 10.0 + row_h + 10.0, col - 20.0, '\u{E702}', t("Bluetooth"), bt_sub, st.bt == Some(true), ID_BT_DOT, ID_BT_TEXT);
+        module(ui, 0.0, row_h + gap, col, row_h, (0x5A, 0x9B, 0xF0));
+        toggle(ui, 12.0, row_h + gap + 6.0, col - 24.0, '\u{E702}', t("Bluetooth"), bt_sub, st.bt == Some(true), ID_BT_DOT, ID_BT_TEXT);
 
-        let rx = col + 8.0;
-        let th = 10.0 + row_h + 10.0;
-        tile(ui, rx, 0.0, col, th);
-        toggle(ui, rx + 10.0, 10.0, col - 20.0, '\u{E708}', t("Dark Mode"), if self.dark { t("On") } else { t("Off") }, self.dark, ID_DARK, ID_DARK);
-        tile(ui, rx, th + 8.0, col, th);
+        let rx = col + gap;
+        module(ui, rx, 0.0, col, row_h, (0x98, 0x86, 0xE8));
+        toggle(ui, rx + 12.0, 6.0, col - 24.0, '\u{E708}', t("Dark Mode"), if self.dark { t("On") } else { t("Off") }, self.dark, ID_DARK, ID_DARK);
+        module(ui, rx, row_h + gap, col, row_h, (0xD8, 0x94, 0x58));
         let mode = t(sysctl::POWER_MODES[self.power].0);
         let saver = st.saver.unwrap_or(self.saver);
         let power_sub = if saver { format!("{mode} · {}", t("Saver")) } else { mode.to_string() };
@@ -366,8 +370,8 @@ impl Content for ControlCenter {
             0 => '\u{EC0A}',
             _ => '\u{E945}',
         };
-        toggle(ui, rx + 10.0, th + 8.0 + 10.0, col - 20.0, pg, t("Power Mode"), &power_sub, self.power != 1 || saver, ID_POWER_DOT, ID_POWER_TEXT);
-        let mut y = right_h + 8.0;
+        toggle(ui, rx + 12.0, row_h + gap + 6.0, col - 24.0, pg, t("Power Mode"), &power_sub, self.power != 1 || saver, ID_POWER_DOT, ID_POWER_TEXT);
+        let mut y = 2.0 * row_h + gap + 10.0;
 
         // display and sound
         let title_h = ui.line_h(12.5, 600);
@@ -375,16 +379,14 @@ impl Content for ControlCenter {
             if id == ID_BRIGHT && v.is_none() && st.bt_looked {
                 continue; // no adjustable panel (desktop monitor)
             }
-            let h = 10.0 + title_h + 8.0 + 26.0 + 10.0;
-            tile(ui, 0.0, y, w, h);
-            if id == ID_VOL && ui.hit(ID_VOL_MIXER, 8.0, y + 6.0, w - 16.0, title_h + 4.0) {
-                ui.fill(8.0, y + 6.0, w - 16.0, title_h + 4.0, 6.0, white(0x14));
-            }
-            ui.text(12.0, y + 10.0, title, 12.5, 600, white(0xF2), w - 30.0);
+            let h = 10.0 + title_h + 8.0 + 28.0 + 10.0;
+            module(ui, 0.0, y, w, h, (0xA8, 0xBC, 0xD8));
+            ui.text(14.0, y + 10.0, title, 12.5, 600, ui.ink(0xFF), w - 54.0);
             if id == ID_VOL {
-                // clickable title and speaker icon: the slider itself stays a volume control, but
-                // either of these opens Windows' per-app mixer
-                ui.text_mid(w - 24.0, y + 9.0, "\u{203A}", 15.0, 400, white(0x66), 12.0);
+                // only this top-right button opens the Windows mixer; the title and the speaker icon are inert
+                let hov = ui.hit(ID_VOL_MIXER, w - 34.0, y + 6.0, 24.0, 24.0);
+                ui.circle(w - 22.0, y + 17.0, 11.0, if hov { white(0xFF) } else { white(0xE8) });
+                ui.glyph(w - 22.0, y + 17.0, '\u{203A}', 14.0, ui.ink(0xE0));
             }
             let sy = y + 10.0 + title_h + 8.0;
             let v = self.drag.filter(|d| d.0 == id).map(|d| d.1).or(v).unwrap_or(0.0);
@@ -399,46 +401,40 @@ impl Content for ControlCenter {
             } else {
                 '\u{E995}'
             };
-            slider(ui, id, 10.0, sy, SLIDER_W, v, g);
-            if id == ID_VOL {
-                // last drawn wins in hit-testing, so the speaker opens the mixer while the track keeps
-                // its drag-to-set behaviour
-                ui.hit(ID_VOL_MIXER, 12.0, sy + 2.0, 30.0, 22.0);
-            }
-            y += h + 8.0;
+            slider(ui, id, 12.0, sy, SLIDER_W, v, g);
+            y += h + gap;
         }
 
         // now playing
         if let Some(m) = &st.media {
-            let h = 60.0;
-            tile(ui, 0.0, y, w, h);
-            let (ax, ay) = (10.0, y + 10.0);
-            ui.fill(ax, ay, 40.0, 40.0, 7.0, OFF);
+            let h = 68.0;
+            module(ui, 0.0, y, w, h, (0xC4, 0xD2, 0xE8));
+            let (ax, ay) = (12.0, y + 12.0);
+            ui.fill(ax, ay, 44.0, 44.0, 9.0, ui.ink(0x12));
             if let Some(a) = &m.art {
                 // square-crop the art into the rounded box
                 let side = a.width().min(a.height()) as f32;
-                let (sw, sh) = (40.0 * a.width() as f32 / side, 40.0 * a.height() as f32 / side);
-                ui.image_rounded(a, ax - (sw - 40.0) / 2.0, ay - (sh - 40.0) / 2.0, sw, sh, (ax, ay, 40.0, 40.0), 7.0);
+                let (sw, sh) = (44.0 * a.width() as f32 / side, 44.0 * a.height() as f32 / side);
+                ui.image_rounded(a, ax - (sw - 44.0) / 2.0, ay - (sh - 44.0) / 2.0, sw, sh, (ax, ay, 44.0, 44.0), 9.0);
             }
-            let ctrl_w = 3.0 * 28.0;
-            let tx = ax + 40.0 + 10.0;
-            let tw = w - tx - ctrl_w - 10.0 - 6.0;
+            let ctrl_w = 3.0 * 30.0;
+            let tx = ax + 44.0 + 11.0;
+            let tw = (w - tx - ctrl_w - 12.0 - 4.0).max(24.0);
             let (h1, h2) = (ui.line_h(13.0, 600), ui.line_h(11.5, 400));
             let ty = y + (h - h1 - h2) / 2.0;
-            ui.text(tx, ty, &m.title, 13.0, 600, white(0xF2), tw);
-            ui.text(tx, ty + h1, &m.artist, 11.5, 400, white(0x99), tw);
-            let mut bx = w - 10.0 - ctrl_w;
+            ui.text(tx, ty, &m.title, 13.0, 600, ui.ink(0xF0), tw);
+            ui.text(tx, ty + h1, &m.artist, 11.5, 400, ui.ink(0xA8), tw);
+            let mut bx = w - 12.0 - ctrl_w;
             for (id, g, size) in [
                 (ID_PREV, '\u{E892}', 13.0),
                 (ID_PLAY, if m.playing { '\u{E769}' } else { '\u{E768}' }, 15.0),
                 (ID_NEXT, '\u{E893}', 13.0),
             ] {
-                let by = y + (h - 28.0) / 2.0;
-                if ui.hit(id, bx, by, 28.0, 28.0) {
-                    ui.fill(bx, by, 28.0, 28.0, 14.0, white(0x1C));
-                }
-                ui.glyph(bx + 14.0, by + 14.0, g, size, white(0xF2));
-                bx += 28.0;
+                let by = y + (h - 30.0) / 2.0;
+                let hov = ui.hit(id, bx, by, 30.0, 30.0);
+                ui.circle(bx + 15.0, by + 15.0, 14.0, if hov { ui.ink(0x1E) } else { ui.ink(0x0C) });
+                ui.glyph(bx + 15.0, by + 15.0, g, size, ui.ink(0xF0));
+                bx += 30.0;
             }
             y += h + 8.0;
         }
@@ -446,35 +442,37 @@ impl Content for ControlCenter {
     }
 }
 
-fn tile(ui: &mut Ui, x: f32, y: f32, w: f32, h: f32) {
-    ui.fill(x, y, w, h, 12.0, white(0x14));
-    ui.outline(x, y, w, h, 12.0, 1.0, white(0x14));
+fn module(ui: &mut Ui, x: f32, y: f32, w: f32, h: f32, tint: (u8, u8, u8)) {
+    ui.glass_tile(x, y, w, h, 16.0, tint);
 }
 
 /// Round icon button (toggles) and title/subtitle beside it (opens more).
 #[allow(clippy::too_many_arguments)]
 fn toggle(ui: &mut Ui, x: f32, y: f32, w: f32, g: char, title: &str, sub: &str, on: bool, dot_id: u32, text_id: u32) {
-    let row_h = 32.0;
+    let row_h = 40.0;
     let cy = y + row_h / 2.0;
     ui.hit(text_id, x, y, w, row_h);
-    ui.hit(dot_id, x, cy - 14.0, 28.0, 28.0);
-    ui.circle(x + 14.0, cy, 14.0, if on { ACCENT4 } else { OFF });
-    ui.glyph(x + 14.0, cy, g, 13.0, white(0xFF));
-    let tx = x + 28.0 + 9.0;
+    ui.hit(dot_id, x, cy - 15.0, 30.0, 30.0);
+    ui.circle(x + 15.0, cy, 15.0, if on { white(0xF8) } else { ui.ink(0x18) });
+    ui.glyph(x + 15.0, cy, g, 14.0, if on { ACCENT4 } else { ui.ink(0xC8) });
+    let tx = x + 30.0 + 9.0;
     let (h1, h2) = (ui.line_h(12.5, 600), ui.line_h(11.0, 400));
     let ty = cy - (h1 + h2) / 2.0;
-    ui.text(tx, ty, title, 12.5, 600, white(0xF2), w - (tx - x));
-    ui.text(tx, ty + h1, sub, 11.0, 400, white(0x99), w - (tx - x));
+    ui.text(tx, ty, title, 12.5, 600, ui.ink(0xF0), w - (tx - x));
+    ui.text(tx, ty + h1, sub, 11.0, 400, ui.ink(0xA8), w - (tx - x));
 }
 
-/// macOS slider: thick rounded track, white fill that never shrinks below a circle, icon inside on the left.
+/// macOS 27 slider: a thin translucent track with a white round knob; the speaker icon sits before it.
 fn slider(ui: &mut Ui, id: u32, x: f32, y: f32, w: f32, v: f32, g: char) {
-    let h = 26.0;
-    ui.hit(id, x, y, w, h);
-    ui.fill(x, y, w, h, 13.0, OFF);
-    let fw = h + (w - h) * v.clamp(0.0, 1.0);
-    ui.fill(x, y, fw, h, 13.0, white(0xFF));
-    ui.glyph(x + 8.0 + 6.0, y + h / 2.0, g, 12.0, (0x55, 0x55, 0x5A, 0xFF));
+    let h = 28.0;
+    let (tx, tw) = (x + 20.0, w - 40.0);
+    let cy = y + h / 2.0;
+    ui.hit(id, tx, y, tw, h);
+    ui.fill(tx, cy - 2.5, tw, 5.0, 2.5, ui.ink(0x22));
+    let fw = tw * v.clamp(0.0, 1.0);
+    ui.fill(tx, cy - 2.5, fw, 5.0, 2.5, ui.ink(0x38));
+    ui.circle(tx + fw, cy, 9.5, white(0xFF));
+    ui.glyph(x + 9.0, cy, g, 12.0, ui.ink(0xB0));
 }
 
 #[cfg(test)]
@@ -482,8 +480,10 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_sound_title_and_speaker_open_the_volume_mixer() {
+    fn the_volume_entry_button_opens_the_mixer() {
         let mut f = ControlCenter::new();
+        // the slider itself must stay a volume control, not a mixer shortcut
+        assert!(matches!(f.click(ID_VOL, 0.5), Cmd::None));
         match f.click(ID_VOL_MIXER, 0.5) {
             Cmd::Launch(url) => assert_eq!(url, "ms-settings:apps-volume"),
             _ => panic!("volume mixer click did not launch the Windows mixer"),
@@ -506,7 +506,12 @@ mod tests {
                 s.bt_looked = true;
                 s.brightness = Some(0.7);
                 s.volume = Some(0.45);
-                s.media = None;
+                s.media = Some(Media {
+                    title: if lang == "zh" { "晴天".into() } else { "Sunny Day".into() },
+                    artist: if lang == "zh" { "周杰伦".into() } else { "Jay Chou".into() },
+                    playing: true,
+                    art: None,
+                });
             }
             let (w, h, px) = crate::flyout::snapshot(&mut f, 1.25);
             let path = format!(r"{}\target\{file}.png", env!("CARGO_MANIFEST_DIR"));

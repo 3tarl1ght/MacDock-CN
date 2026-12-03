@@ -6,7 +6,7 @@ use std::sync::{Arc, Mutex};
 use windows::Win32::Foundation::{HWND, LPARAM, WPARAM};
 use windows::Win32::UI::WindowsAndMessaging::PostMessageW;
 
-use crate::flyout::{white, Content, Ui, WM_FLY_DATA};
+use crate::flyout::{Content, Ui, WM_FLY_DATA};
 use crate::i18n::{fill, fill_all, t};
 use crate::power::{PowerMeter, Sample};
 
@@ -15,7 +15,7 @@ const AMBER: (u8, u8, u8) = (0xFF, 0x9F, 0x0A);
 const GREY: (u8, u8, u8) = (0x8E, 0x8E, 0x93);
 const CPU: (u8, u8, u8, u8) = (0x0A, 0x84, 0xFF, 255);
 const GPU: (u8, u8, u8, u8) = (0x30, 0xD1, 0x58, 255);
-const REST: (u8, u8, u8, u8) = (255, 255, 255, 0x70);
+const REST: (u8, u8, u8, u8) = (0x40, 0x44, 0x4C, 0xB0);
 
 /// One meter for the app's life: NVML takes ~0.6 s to open, and "rest" learning carries across openings.
 static METER: Mutex<Option<PowerMeter>> = Mutex::new(None);
@@ -101,6 +101,9 @@ impl Content for BatteryFly {
     fn padding(&self) -> (f32, f32) {
         (16.0, 14.0)
     }
+    fn paper(&self) -> bool {
+        true
+    }
     fn opened(&mut self, hwnd: isize) {
         self.hwnd = hwnd;
         self.refresh();
@@ -132,13 +135,13 @@ impl Content for BatteryFly {
         // header + status chip
         let (status, tint) = match r {
             None => ("", GREY),
-            Some(r) if !r.present => (t("No battery"), (255, 255, 255)),
+            Some(r) if !r.present => (t("No battery"), (0x3A, 0x3C, 0x44)),
             Some(r) if r.charging => (t("Charging"), GREEN),
             Some(r) if r.on_ac => (t("Plugged In"), GREEN),
             Some(r) if r.percent <= 20 => (t("Low"), AMBER),
             _ => (t("On battery"), GREY),
         };
-        ui.text_mid(0.0, 10.0, t("Battery"), 13.5, 600, white(0xF2), 0.0);
+        ui.text_mid(0.0, 10.0, t("Battery"), 13.5, 600, ui.ink(0xF2), 0.0);
         if !status.is_empty() {
             let tw = ui.text_w(status, 11.0, 600);
             let (cw, ch) = (tw + 16.0, 19.0);
@@ -152,15 +155,16 @@ impl Content for BatteryFly {
         let time_h = ui.line_h(12.0, 400);
         let hero_h = big_h + time_h - 3.0;
         if let Some(r) = r {
+            ui.fill(0.0, y + (hero_h - 30.0) / 2.0, 50.0, 30.0, 8.0, (0x38, 0x3C, 0x46, 0xE8));
             ui.battery(2.0, y + (hero_h - 22.0) / 2.0, 46.0, 22.0, r.percent as u8, r.on_ac, r.charging);
         }
         let tx = 2.0 + 46.0 + 14.0;
         let pct = r.filter(|r| r.present).map(|r| r.percent.to_string()).unwrap_or_else(|| "—".into());
-        let pw = ui.text(tx, y, &pct, 34.0, 600, white(255), 0.0);
+        let pw = ui.text(tx, y, &pct, 34.0, 600, ui.ink(255), 0.0);
         let small_h = ui.line_h(16.0, 500);
-        ui.text(tx + pw + 2.0, y + big_h - 7.0 - small_h, "%", 16.0, 500, white(0x8C), 0.0);
+        ui.text(tx + pw + 2.0, y + big_h - 7.0 - small_h, "%", 16.0, 500, ui.ink(0x8C), 0.0);
         if let Some(s) = s.as_ref() {
-            ui.text(tx, y + big_h - 3.0, &time_line(s), 12.0, 400, white(0x99), 0.0);
+            ui.text(tx, y + big_h - 3.0, &time_line(s), 12.0, 400, ui.ink(0x99), 0.0);
         }
         y += hero_h + 14.0;
 
@@ -171,7 +175,7 @@ impl Content for BatteryFly {
         let est = if s.is_some_and(|s| !s.total_measured) { "≈" } else { "" };
         let tiles: [(String, String, String, (u8, u8, u8, u8)); 3] = match s {
             None => std::array::from_fn(|i| {
-                ([t("DC in"), t("Total draw"), t("From battery")][i].to_string(), "—".to_string(), String::new(), white(0xF2))
+                ([t("DC in"), t("Total draw"), t("From battery")][i].to_string(), "—".to_string(), String::new(), ui.ink(0xF2))
             }),
             Some(s) => {
                 let b = s.battery;
@@ -184,24 +188,24 @@ impl Content for BatteryFly {
                     (t("Into battery"), watts(s.flow_w), t("charging"), (GREEN.0, GREEN.1, GREEN.2, 255))
                 } else {
                     let sub = if b.discharging { t("discharging") } else if b.on_ac { t("idle") } else { "—" };
-                    (t("From battery"), watts((-s.flow_w).max(0.0)), sub, white(0xF2))
+                    (t("From battery"), watts((-s.flow_w).max(0.0)), sub, ui.ink(0xF2))
                 };
                 [
-                    (t("DC in").into(), dc.0, dc.1, white(0xF2)),
-                    (t("Total draw").into(), format!("{est}{}", watts(s.total_w)), if s.total_measured { t("measured") } else { t("estimated") }.into(), white(0xF2)),
+                    (t("DC in").into(), dc.0, dc.1, ui.ink(0xF2)),
+                    (t("Total draw").into(), format!("{est}{}", watts(s.total_w)), if s.total_measured { t("measured") } else { t("estimated") }.into(), ui.ink(0xF2)),
                     (batt.0.into(), batt.1, batt.2.into(), batt.3),
                 ]
             }
         };
         for (i, (label, value, sub, vc)) in tiles.iter().enumerate() {
             let x = i as f32 * (tile_w + 6.0);
-            ui.fill(x, y, tile_w, tile_h, 10.0, white(0x10));
+            ui.fill(x, y, tile_w, tile_h, 10.0, ui.ink(0x10));
             let mut ty = y + 8.0;
-            ui.text(x + 10.0, ty, label, 11.0, 500, white(0x99), tile_w - 20.0);
+            ui.text(x + 10.0, ty, label, 11.0, 500, ui.ink(0x99), tile_w - 20.0);
             ty += lab_h + 3.0;
             ui.text(x + 10.0, ty, value, 19.0, 600, *vc, tile_w - 16.0);
             ty += val_h;
-            ui.text(x + 10.0, ty, sub, 10.5, 400, white(0x80), tile_w - 20.0);
+            ui.text(x + 10.0, ty, sub, 10.5, 400, ui.ink(0x80), tile_w - 20.0);
         }
         y += tile_h + 14.0;
 
@@ -215,7 +219,7 @@ impl Content for BatteryFly {
             None => (0.0, 0.0, 0.0),
         };
         let sum = (cpu + gpu + rest).max(0.1);
-        ui.fill(0.0, y, w, 6.0, 3.0, white(0x10));
+        ui.fill(0.0, y, w, 6.0, 3.0, ui.ink(0x10));
         let mut x = 0.0;
         let segs = [(cpu, CPU), (gpu, GPU), (rest, REST)];
         let last = segs.iter().rposition(|(v, _)| *v > 0.0);
@@ -248,7 +252,7 @@ impl Content for BatteryFly {
         for (i, t) in legend.iter().enumerate() {
             ui.circle(lx + 3.5, y + lh / 2.0 + 0.5, 3.5, [CPU, GPU, REST][i]);
             lx += 12.0;
-            lx += ui.text(lx, y, t, 10.5, 400, white(0x80), 0.0) + 14.0;
+            lx += ui.text(lx, y, t, 10.5, 400, ui.ink(0x80), 0.0) + 14.0;
         }
         y += lh + 12.0;
         ui.divider(y);
@@ -265,7 +269,7 @@ impl Content for BatteryFly {
                 if b.cycles > 0 {
                     cap += &fill("  ·  {} cycles", &b.cycles.to_string());
                 }
-                ui.text(0.0, y, &cap, 11.5, 400, white(0x80), w);
+                ui.text(0.0, y, &cap, 11.5, 400, ui.ink(0x80), w);
                 y += ui.line_h(11.5, 400);
             }
             let note = if s.total_measured {
@@ -276,10 +280,38 @@ impl Content for BatteryFly {
                 t("Estimated: CPU + GPU sensors plus a default for the rest. Run on battery with this open for a minute to calibrate.")
             };
             y += 6.0;
-            y += ui.text_wrap(0.0, y, note, 10.5, 400, white(0x66), w);
+            y += ui.text_wrap(0.0, y, note, 10.5, 400, ui.ink(0x66), w);
         } else {
-            y += ui.text(0.0, y, t("Reading sensors…"), 11.5, 400, white(0x80), 0.0).min(0.0) + ui.line_h(11.5, 400);
+            y += ui.text(0.0, y, t("Reading sensors…"), 11.5, 400, ui.ink(0x80), 0.0).min(0.0) + ui.line_h(11.5, 400);
         }
         y
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn test_sample() -> Sample {
+        Sample {
+            battery: crate::power::Reading {
+                present: true, percent: 78, on_ac: false, charging: false, discharging: true,
+                watts: 8.4, capacity_mwh: 42_000, full_mwh: 52_000, design_mwh: 56_000, cycles: 123,
+                seconds_left: 13_800,
+            },
+            cpu_w: Some(11.2), gpu_w: Some(4.8), gpu_asleep: false, rest_w: 12.6, rest_learned: true,
+            total_w: 28.6, total_measured: true, dc_in_w: 0.0, flow_w: -28.6,
+        }
+    }
+
+    /// The battery panel on paper: target/battery_light.png (cargo test battery_light_snapshot -- --ignored).
+    #[test]
+    #[ignore]
+    fn battery_light_snapshot() {
+        let mut f = BatteryFly::new();
+        f.sample = Some(test_sample());
+        let (w, h, px) = crate::flyout::snapshot(&mut f, 1.25);
+        let path = format!(r"{}\target\battery_light.png", env!("CARGO_MANIFEST_DIR"));
+        assert!(crate::gfx::save_png(&path, w, h, &px));
     }
 }
