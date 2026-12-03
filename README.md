@@ -10,7 +10,7 @@ Rust + 原生 Win32 写成，不用 Windhawk，也不修改 Explorer，只有一
 ![Rust](https://img.shields.io/badge/Rust-stable-CE422B?logo=rust&logoColor=white)
 ![Win32](https://img.shields.io/badge/UI-Win32%20%2B%20tiny--skia-6E4FB8)
 ![License: MIT](https://img.shields.io/badge/license-MIT-34C759)
-![简体中文](https://img.shields.io/badge/语言-简体中文-E60012)
+![简体中文](https://img.shields.io/badge/%E8%AF%AD%E8%A8%80-%E7%AE%80%E4%BD%93%E4%B8%AD%E6%96%87-E60012)
 
 </div>
 
@@ -32,11 +32,15 @@ Rust + 原生 Win32 写成，不用 Windhawk，也不修改 Explorer，只有一
 <td width="50%"><img src="docs/control-center.png" alt="控制中心：Wi-Fi、蓝牙、深色模式、电源模式、屏幕亮度和音量"></td>
 <td width="50%"><img src="docs/wifi.png" alt="Wi-Fi 弹层：Home 5G 已连接，下面列出其他网络"></td>
 </tr>
-<tr>
-<td><img src="docs/ai-usage.png" alt="AI 用量弹层：Claude Code 与 Codex 的限额、消耗速率、撞线时间和会话列表"></td>
-<td><img src="docs/widgets.png" alt="桌面小组件：时钟、日期、日历、电池、系统、倒计时、正在播放、AI 用量、备忘录、任务和天气"></td>
-</tr>
 </table>
+
+<div align="center">
+<img src="docs/widgets.png" alt="桌面小组件：时钟、日期、日历、电池、系统、倒计时、正在播放、AI 用量、备忘录、任务和天气" width="900">
+</div>
+
+<div align="center">
+<img src="docs/ai-usage.png" alt="AI 用量弹层：Claude Code 与 Codex 的限额、消耗速率、撞线时间和会话列表" width="380">
+</div>
 
 <div align="center">
 <img src="docs/edit-widgets.png" alt="编辑小组件：左侧是小组件列表与添加按钮，右侧设置颜色、标签、日期、列数、大小、玻璃样式和位置" width="760">
@@ -75,7 +79,7 @@ Rust + 原生 Win32 写成，不用 Windhawk，也不修改 Explorer，只有一
 - 12 种小组件：指针时钟、数字时钟、日期、日历、电池、系统、倒计时、正在播放、AI 用量、备忘录、每日任务、天气
 - 可以调**列数、大小、玻璃样式**（磨砂 / 清透 / 深色 / 着色 / 鲜明）和摆放位置，支持多套布局
 - 和 macOS 一样待在所有窗口下面；点一下打开时钟、日历、电池设置或任务管理器
-- 背景玻璃取自当前壁纸，**动态壁纸**也能跟随；每 5 秒刷新一次，数值没变就不重绘
+- 背景玻璃取自当前壁纸，**动态壁纸**也能跟随；定时刷新，数值没变就不重绘
 
 ### Apps 窗口、启动台与聚焦搜索
 
@@ -109,7 +113,7 @@ Rust + 原生 Win32 写成，不用 Windhawk，也不修改 Explorer，只有一
 
 | 类型 | 内容 |
 | --- | --- |
-| 中文化 | 菜单栏、苹果菜单、程序坞右键菜单、启动台与 Apps 窗口、设置窗口、控制中心、Wi-Fi / 电池 / 日历 / AI 用量弹层、桌面小组件、编辑小组件、天气文案全部翻译；Auto 模式在中文 Windows 上自动切换，未翻译的新字符串回落英文 |
+| 中文化 | 菜单栏、系统菜单、程序坞右键菜单、启动台与 Apps 窗口、设置窗口、控制中心、Wi-Fi / 电池 / 日历 / AI 用量弹层、桌面小组件、编辑小组件、天气文案全部翻译；Auto 模式在中文 Windows 上自动切换，未翻译的新字符串回落英文 |
 | 中文排版 | 日期改成中文语序（`2026年12月2日 星期三`），星期表头为 `日 一 二 三 四 五 六`；字体仍是 Segoe UI Variable Text，中文由系统字体链接回落到微软雅黑，不用额外装字体 |
 | 修复 | 中文和印尼语下控制中心仍显示英文的问题；Wi-Fi、蓝牙、深色模式、电源模式、显示器、声音及其状态全部走翻译表 |
 | 修复 | 开关托盘弹层会让 Wallpaper Engine 重建壁纸、桌面闪一下；现在把它的渲染进程排除在弹层的广播之外，托盘图标仍留给 Explorer |
@@ -135,7 +139,7 @@ cargo build --release
 .\target\release\macdock.exe
 ```
 
-用 GNU 工具链就不需要 Visual Studio Build Tools。首次编译要几分钟，产物是单个约 1.9 MB 的 exe，
+用 GNU 工具链就不需要 Visual Studio Build Tools。首次编译要几分钟，产物是单个不到 2 MB 的 exe，
 没有运行时依赖，复制到哪都能跑。
 
 MacDock 运行时会隐藏 Windows 任务栏，退出时自动恢复。
