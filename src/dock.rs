@@ -445,6 +445,9 @@ pub struct Dock {
     snow: crate::dock_snow::Pile,
     /// the device list generation and icon px the batteries tile was last drawn for
     batt_drawn: (u64, u32),
+    /// when the device list went empty: the tile is kept for a while so a headset or pad that drops out for
+    /// a moment does not make the dock one icon shorter and longer over and over
+    batt_gone: Option<Instant>,
 }
 
 impl Dock {
@@ -480,7 +483,7 @@ impl Dock {
             hide: 0.0, peek_until: now, last_near: now,
             pressed: None, press_pt: (0.0, 0.0), dragging: false, drag_out: false, drag_x: 0.0,
             last_app: unsafe { GetForegroundWindow() },
-            seen: None, toasts: Vec::new(), toast_job: None, look_pending: false, fan_hover: None, snow: crate::dock_snow::Pile::new(), batt_drawn: (u64::MAX, 0),
+            seen: None, toasts: Vec::new(), toast_job: None, look_pending: false, fan_hover: None, snow: crate::dock_snow::Pile::new(), batt_drawn: (u64::MAX, 0), batt_gone: None,
         }
     }
 
@@ -1019,14 +1022,24 @@ impl Dock {
         crate::wireless::want(self.cfg.dock_batteries);
         if self.cfg.dock_batteries {
             let (devs, gen) = crate::wireless::devices();
-            if !devs.is_empty() {
+            let here = !devs.is_empty();
+            if here {
+                self.batt_gone = None;
+            } else if self.batt_gone.is_none() {
+                self.batt_gone = Some(Instant::now());
+            }
+            // A headset or a pad that drops out for a moment (Bluetooth re-pairing, a battery read that
+            // timed out) used to take the tile with it, so the dock grew and shrank by one icon over and
+            // over. Keep the last tile for two minutes and only then let it go.
+            let keep = self.batt_gone.is_some_and(|t| t.elapsed() < std::time::Duration::from_secs(120));
+            if here || (keep && old.contains_key("batteries")) {
                 let px = self.icon_px();
                 let mut b = old.remove("batteries").unwrap_or_else(|| {
                     let mut b = Item::new("batteries".into(), String::new(), None, 1.0);
                     b.batteries = true;
                     b
                 });
-                if b.icon.is_none() || self.batt_drawn != (gen, px) {
+                if here && (b.icon.is_none() || self.batt_drawn != (gen, px)) {
                     b.wide = crate::wireless::card_wide(&devs);
                     b.icon = crate::wireless::card(px, &devs).map(Rc::new);
                     b.name = crate::wireless::label(&devs);
