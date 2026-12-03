@@ -4,10 +4,16 @@ All notable changes to MacDock are listed here, newest first. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and versions follow [Semantic Versioning](https://semver.org/).
 Each release on GitHub uses its section from this file as its notes.
 
-本仓库是 [GodrezJr2/MacDock](https://github.com/GodrezJr2/MacDock) 的简体中文分支。`0.6.2-cn1` 之前的条目沿用上游
-记录，链接指向上游仓库；之后的条目由本仓库维护。
+本项目是独立的 MacDock 中文项目。`0.6.2-cn1` 之前的条目沿用原项目记录，链接指向原项目仓库；
+之后的条目由本项目维护。
 
 ## [Unreleased]
+
+暂无。原项目的新改动同步进来后先记在这里，发版时再挪到对应版本小节。
+
+## [0.7.0] - 2026-12-03
+
+从这一版起使用独立的版本号，不再带 `-cnN` 后缀；旧版本照常可用，更新检查会把 `0.7.0` 判定为更新。
 
 ### 修复
 - 补齐界面里剩下的英文：编辑小组件的标题、列数、玻璃与位置选项，12 种小组件的名称，天气状况
@@ -15,8 +21,8 @@ Each release on GitHub uses its section from this file as its notes.
 - 中文时长改成更紧凑的写法：整小时不再显示「00 分」，AI 用量弹层里的重置时间不再被截断。
 
 ### 变更
-- README 全文重写，截图全部换成中文界面；移除上游英文截图、录屏和 `README.upstream.md`，
-  同步上游时用 `git show upstream/master:README.md` 对照英文原文。
+- README 全文重写，截图全部换成中文界面；移除英文截图、录屏和 `README.upstream.md`。
+- 版本号改为 `0.x.y`，由本项目按自己的节奏发版：`Cargo.toml`、Release tag、更新检查都不再使用 `-cnN`。
 
 ## [0.6.2-cn3] - 2026-12-03
 
@@ -389,7 +395,8 @@ First public release: a macOS-style dock (magnification, genie minimize and rest
 attention bounce, recent apps and a Downloads stack) and menu bar (battery, Wi-Fi, Control Center, tray icons and
 AI usage flyouts) for Windows 11, written in Rust.
 
-[Unreleased]: https://github.com/3tarl1ght/MacDock-CN/commits/master
+[Unreleased]: https://github.com/3tarl1ght/MacDock-CN/compare/v0.7.0...master
+[0.7.0]: https://github.com/3tarl1ght/MacDock-CN/compare/v0.6.2-cn3...v0.7.0
 [0.6.2-cn3]: https://github.com/3tarl1ght/MacDock-CN/compare/v0.6.2-cn2...v0.6.2-cn3
 [0.6.2-cn2]: https://github.com/3tarl1ght/MacDock-CN/releases/tag/v0.6.2-cn2
 [0.6.2-cn1]: https://github.com/3tarl1ght/MacDock-CN/releases/tag/v0.6.2-cn1

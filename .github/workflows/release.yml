@@ -4,8 +4,8 @@ name: Release
 
 on:
   push:
-    # 只认本仓库自己的 <上游版本>-cn<N> tag；从上游同步下来的 v0.7.0 之类不会触发构建。
-    tags: ["v*-cn*"]
+    # 推自己的版本 tag（如 v0.7.0）就构建并发布；应用内更新读的就是这个 Release。
+    tags: ["v*"]
 
 permissions:
   contents: write

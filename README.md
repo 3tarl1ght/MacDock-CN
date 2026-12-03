@@ -1,4 +1,4 @@
-﻿<div align="center">
+<div align="center">
 
 # MacDock 中文版
 
@@ -126,9 +126,8 @@ Rust + 原生 Win32 写成，不用 Windhawk，也不修改 Explorer，只有一
 | 修复 | 开关托盘弹层会让 Wallpaper Engine 重建壁纸、桌面闪一下；现在把它的渲染进程排除在弹层的广播之外，托盘图标仍留给 Explorer |
 | 修复 | 全新安装时给本机没有的应用也放图标、留空白槽位；现在只保留本机能打开的默认图标，读不出来的图标下次刷新重试 |
 | 修复 | 纯白图标画在近白色方块上没有对比度；这类图标改用深色底板，彩色和深色图标仍用浅色底 |
-| 修复 | 更新检查把 `0.6.2-cn2` 和 `0.6.2-cn1` 当成同一个版本；现在把 `-cnN` 当作第四位比较 |
 | 新增 | 菜单栏输入语言指示；蓝牙设备短暂掉线时电池图标不再反复伸缩；动态壁纸启动慢时程序坞玻璃会重新取样 |
-| 发布 | 更新检查与自动更新指向本仓库 Release，不再查询上游；Release 由本仓库 Actions 编译并生成 `macdock.exe.sha256` |
+| 发布 | 更新检查与自动更新只指向本项目的 Release；安装包由 GitHub Actions 编译并生成 `macdock.exe.sha256` |
 
 ## 安装
 
@@ -237,62 +236,6 @@ DirectComposition 交换链，动画时间取自 DWM 的垂直同步时钟。
 Windows 的能耗计量接口读 CPU 封装能量、通过 NVML 读 GPU 功耗，再在拔电期间学习其余部分
 （屏幕、内存、SSD、风扇）。
 </details>
-
-## 版本与发版
-
-版本号规则是 `<上游版本>-cn<N>`：基于上游 0.6.1 的第一个版本是 `0.6.2-cn1`，同一上游版本内再发一版就是
-`0.6.2-cn2`。这样既不和上游 tag 撞名，应用内更新也能正确判断新旧。
-
-发版步骤：
-
-```powershell
-# 1. 改 Cargo.toml 的 version，并在 CHANGELOG.md 顶部加同版本小节（Release 说明取自这里）
-# 2. 提交后单独推自己的 tag，不要用 --tags
-git tag v0.6.2-cn4
-git push origin master
-git push origin v0.6.2-cn4
-```
-
-[`.github/workflows/release.yml`](.github/workflows/release.yml) 会校验 tag 与 `Cargo.toml` 版本一致，
-构建 `macdock.exe` 和 `macdock.exe.sha256` 后发布。应用内「检查更新」读的就是这个 Release，
-资产名必须保持 `macdock.exe`。
-
-## 跟随上游更新
-
-上游还在继续开发，本仓库以「合并上游 master」的方式增量同步，不重写历史：
-
-```powershell
-git fetch upstream
-git log --oneline HEAD..upstream/master      # 先看上游新增了什么
-git merge upstream/master                    # 合并
-git push origin master
-```
-
-`upstream` 远程只需配置一次（`git remote add upstream https://github.com/GodrezJr2/MacDock.git`），
-也可以直接用脚本：`powershell -ExecutionPolicy Bypass -File .\tools\sync-upstream.ps1`（加 `-Check` 只看不动）。
-仓库里的 [`.github/workflows/upstream-sync.yml`](.github/workflows/upstream-sync.yml) 每周一 03:00 UTC
-自动拉上游并开 PR；上游改动和中文改动撞车时该任务会失败，等你本地合并。
-
-> **别 `git push --tags`。** `git fetch upstream` 会把上游的 `v0.1.0`…`v0.7.0` 一路 tag 拉进本地，
-> 全推上去会把上游 tag 复制到本仓库。平时只推自己的 `v*-cn*` tag；Release workflow 也只对 `v*-cn*` 触发。
-
-冲突通常只出现在这几处，按「保留中文化 + 接受上游逻辑」处理：
-
-| 文件 | 冲突原因 |
-| --- | --- |
-| `Cargo.toml` | 版本号（本仓库是 `<上游版本>-cn<N>`） |
-| `CHANGELOG.md` | 两边都在顶部加小节 |
-| `README.md` | 本文件是中文版，上游改的是英文原文 |
-| `src/update.rs` | 更新源指向本仓库而不是上游 |
-| `src/i18n.rs` 等界面文件 | 上游改了字符串，本仓库有中文条目 |
-
-## 已知限制
-
-- 菜单栏只在主显示器上；设置里打开 **副屏显示程序坞** 后副屏才有程序坞，MacDock 运行期间其他显示器没有任务栏
-- `^` 托盘弹层打开时，此刻启动的 WinUI 3 应用可能起不来，因为托盘宿主注册了自己的 `Shell_TrayWnd`
-- GPU 功耗拆分需要 NVIDIA 显卡，没有的话只显示 CPU 和其余部分
-- 原项目只在一台笔记本上开发和测试（Windows 11、2560×1600、125% 缩放、NVIDIA），其他环境可能有粗糙的地方
-- 中文翻译跟随上游新增字符串持续补充，还没覆盖到的界面文案会回落英文
 
 ## 许可
 
