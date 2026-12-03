@@ -11,6 +11,12 @@ Each release on GitHub uses its section from this file as its notes.
 
 暂无。
 
+## [0.9.1] - 2026-12-03
+
+### 修复
+- 点击已经打开的 Dock 应用只会把窗口切到前台，不再重复播放从图标里出来的神奇效果；只有窗口确实
+  最小化时才播放恢复动画。
+
 ## [0.9.0] - 2026-12-03
 
 ### 新增
@@ -485,7 +491,8 @@ First public release: a macOS-style dock (magnification, genie minimize and rest
 attention bounce, recent apps and a Downloads stack) and menu bar (battery, Wi-Fi, Control Center, tray icons and
 AI usage flyouts) for Windows 11, written in Rust.
 
-[Unreleased]: https://github.com/3tarl1ght/MacDock-CN/compare/v0.9.0...master
+[Unreleased]: https://github.com/3tarl1ght/MacDock-CN/compare/v0.9.1...master
+[0.9.1]: https://github.com/3tarl1ght/MacDock-CN/compare/v0.9.0...v0.9.1
 [0.9.0]: https://github.com/3tarl1ght/MacDock-CN/compare/v0.8.9...v0.9.0
 [0.8.9]: https://github.com/3tarl1ght/MacDock-CN/compare/v0.8.8...v0.8.9
 [0.8.8]: https://github.com/3tarl1ght/MacDock-CN/compare/v0.8.7...v0.8.8

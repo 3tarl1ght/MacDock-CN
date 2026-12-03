@@ -1439,6 +1439,12 @@ impl Genie {
     /// Plays the window coming out of the dock, then restores it. Restores at once if there is no snapshot.
     /// Every minimized window of the app comes out with its own genie, the front one last (on top).
     pub fn restore(&mut self, front: HWND, minimized: Vec<HWND>, icon: R) {
+        // An app that is already on screen is just being switched to: bring it forward without
+        // replaying its old minimize animation.
+        if minimized.is_empty() {
+            shell::activate(front);
+            return;
+        }
         // back to front as they went into the dock (unknown ones at the back); the front one returns last and
         // gets the focus. restore_all brings them back in this same order, each on top of the one before.
         let mut order: Vec<HWND> = minimized.clone();

@@ -1348,8 +1348,19 @@ impl Dock {
         if !unsafe { IsIconic(fg) }.as_bool() && it.wins.iter().any(|w| w.hwnd == fg) {
             return Some(Act::Minimize { fg, wins: it.wins.iter().map(|w| w.hwnd).collect() });
         }
-        let minimized: Vec<HWND> = it.wins.iter().map(|w| w.hwnd).filter(|&h| unsafe { IsIconic(h) }.as_bool()).collect();
-        let front = minimized.first().copied().unwrap_or(it.wins[0].hwnd);
+        let iconic = |h| unsafe { IsIconic(h) }.as_bool();
+        Self::restore_plan(&it.wins, iconic)
+    }
+
+    /// Pick the window a dock click brings forward. A window still on screen wins: clicking a running
+    /// app is an app switch and must not replay the genie. The genie is only for windows that are
+    /// actually coming back out of the dock.
+    fn restore_plan(wins: &[AppWindow], iconic: impl Fn(HWND) -> bool) -> Option<Act> {
+        if let Some(front) = wins.iter().find(|w| !iconic(w.hwnd)).map(|w| w.hwnd) {
+            return Some(Act::Restore { front, minimized: Vec::new() });
+        }
+        let minimized: Vec<HWND> = wins.iter().map(|w| w.hwnd).filter(|&h| iconic(h)).collect();
+        let front = *minimized.first()?;
         Some(Act::Restore { front, minimized })
     }
 
@@ -2552,7 +2563,7 @@ mod display_tests {
 
 #[cfg(test)]
 mod item_identity_tests {
-    use super::{best_pinned_match, launcher_of, Item};
+    use super::{best_pinned_match, launcher_of, Act, Dock, Item};
     use crate::shell::AppWindow;
     use windows::Win32::Foundation::HWND;
 
@@ -2569,6 +2580,48 @@ mod item_identity_tests {
         AppWindow {
             hwnd: HWND::default(), pid: 1,
             exe: exe.map(str::to_string), aumid: aumid.map(str::to_string), window_aumid: aumid.map(str::to_string), profile_directory: None, title: String::new(),
+        }
+    }
+
+    fn window_at(h: isize) -> AppWindow {
+        let mut w = window(None, Some("app.exe"));
+        w.hwnd = HWND(h as *mut std::ffi::c_void);
+        w
+    }
+
+    #[test]
+    fn an_open_window_comes_forward_without_a_genie() {
+        let wins = [window_at(1), window_at(2)];
+        match Dock::restore_plan(&wins, |_| false) {
+            Some(Act::Restore { front, minimized }) => {
+                assert_eq!(front.0 as isize, 1, "the front-most open window comes forward");
+                assert!(minimized.is_empty(), "no window is coming out of the dock, so no genie");
+            }
+            _ => panic!("expected a restore"),
+        }
+    }
+
+    #[test]
+    fn a_visible_window_wins_over_a_minimized_one() {
+        let wins = [window_at(1), window_at(2)];
+        match Dock::restore_plan(&wins, |h| h.0 as isize == 2) {
+            Some(Act::Restore { front, minimized }) => {
+                assert_eq!(front.0 as isize, 1);
+                assert!(minimized.is_empty(), "switching to the open window must not pop the minimized one out");
+            }
+            _ => panic!("expected a restore"),
+        }
+    }
+
+    #[test]
+    fn only_minimized_windows_get_the_genie() {
+        let wins = [window_at(1), window_at(2)];
+        match Dock::restore_plan(&wins, |_| true) {
+            Some(Act::Restore { front, minimized }) => {
+                assert_eq!(front.0 as isize, 1);
+                assert_eq!(minimized.len(), 2, "all minimized windows still come back together");
+            }
+            _ => panic!("expected a restore"),
         }
     }
 
