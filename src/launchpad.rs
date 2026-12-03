@@ -35,18 +35,10 @@ pub(crate) static NOTIFY: AtomicIsize = AtomicIsize::new(0);
 
 pub(crate) const ICON_PX: u32 = 96;
 
-/// How well an app name (lower case) matches a search (lower case): names starting with it first (0), then
-/// names with a word starting with it (1), then anywhere in the name (2).
+/// How well an app name (lower case) matches a search (lower case). Literal matches come first; the
+/// pinyin ranks are in `search.rs` (see its tests for the order).
 pub(crate) fn rank(n: &str, q: &str) -> Option<u8> {
-    if n.starts_with(q) {
-        Some(0)
-    } else if n.split([' ', '-', '.', '_']).any(|w| w.starts_with(q)) {
-        Some(1)
-    } else if n.contains(q) {
-        Some(2)
-    } else {
-        None
-    }
+    crate::search::rank(n, q)
 }
 
 /// The caret blinks at this half period, as on macOS.
@@ -240,15 +232,15 @@ impl Launchpad {
         if q.is_empty() {
             self.shown = (0..self.apps.len()).collect();
         } else {
-            // names starting with the query first, then words starting with it, then anywhere in the name
-            let mut hits: Vec<(u8, usize)> = self
+            // literal, then pinyin and its fuzzy forms; see search.rs for the full order
+            let mut hits: Vec<(u8, usize, usize)> = self
                 .apps
                 .iter()
                 .enumerate()
-                .filter_map(|(i, a)| rank(&a.name.to_lowercase(), &q).map(|r| (r, i)))
+                .filter_map(|(i, a)| rank(&a.name, &q).map(|r| (r, a.name.chars().count(), i)))
                 .collect();
             hits.sort();
-            self.shown = hits.into_iter().map(|h| h.1).collect();
+            self.shown = hits.into_iter().map(|h| h.2).collect();
         }
         let pages = self.pages();
         self.page = self.page.min(pages - 1);

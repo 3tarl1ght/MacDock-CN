@@ -11,6 +11,17 @@ Each release on GitHub uses its section from this file as its notes.
 
 暂无。
 
+## [0.8.4] - 2026-12-03
+
+### 新增
+- 聚焦搜索和 Apps 搜索支持中文名拼音：可以输入全拼、首字母，或任意一个音节的部分
+  （例如「贝锐蒲公英」可以用 `beirui`、`pugongying`、`pgy`、`pu`、`gong`、`yin`、`ying`
+  搜到）。
+- 模糊音：`zh/z`、`ch/c`、`sh/s`、`n/l`、`f/h`、`r/l`，以及 `an/ang`、`en/eng`、
+  `in/ing`；`ü` 可以用 `v` 或 `u`。
+- 结果按相关度排序：原名完全相同、原名开头、单词开头、原名包含、全拼相同、全拼开头、
+  音节匹配、首字母、模糊音依次靠后；聚焦搜索里同一档内按名称字数排序。
+
 ## [0.8.3] - 2026-12-03
 
 ### 修复
@@ -433,7 +444,8 @@ First public release: a macOS-style dock (magnification, genie minimize and rest
 attention bounce, recent apps and a Downloads stack) and menu bar (battery, Wi-Fi, Control Center, tray icons and
 AI usage flyouts) for Windows 11, written in Rust.
 
-[Unreleased]: https://github.com/3tarl1ght/MacDock-CN/compare/v0.8.3...master
+[Unreleased]: https://github.com/3tarl1ght/MacDock-CN/compare/v0.8.4...master
+[0.8.4]: https://github.com/3tarl1ght/MacDock-CN/compare/v0.8.3...v0.8.4
 [0.8.3]: https://github.com/3tarl1ght/MacDock-CN/compare/v0.8.2...v0.8.3
 [0.8.2]: https://github.com/3tarl1ght/MacDock-CN/compare/v0.8.1...v0.8.2
 [0.8.1]: https://github.com/3tarl1ght/MacDock-CN/compare/v0.8.0...v0.8.1

@@ -74,7 +74,7 @@ impl Spotlight {
         self.hits.clear();
         if !q.is_empty() {
             let mut hits: Vec<(u8, usize, usize)> =
-                self.apps.iter().enumerate().filter_map(|(i, a)| rank(&a.name.to_lowercase(), &q).map(|r| (r, a.name.len(), i))).collect();
+                self.apps.iter().enumerate().filter_map(|(i, a)| rank(&a.name, &q).map(|r| (r, a.name.chars().count(), i))).collect();
             hits.sort();
             self.hits = hits.into_iter().map(|h| h.2).take(MAX_APPS).collect();
         }
@@ -355,6 +355,36 @@ mod tests {
         assert!(s.query.is_empty());
         assert!(matches!(s.escape(), Cmd::Close));
         assert_eq!(encode("a b&c"), "a+b%26c");
+    }
+
+    #[test]
+    fn chinese_pinyin_is_searchable_and_kept_in_the_list() {
+        let mut s = spot(&["贝锐蒲公英", "网易云音乐", "录音机", "打印管理", "语音访问", "微信"]);
+        for q in ["pu", "gong", "yin", "ying", "pgy", "pugongying"] {
+            s.set_query(q.to_string());
+            let names: Vec<&str> = s.hits.iter().map(|&i| s.apps[i].name.as_str()).collect();
+            assert!(names.contains(&"贝锐蒲公英"), "query {q} did not show 蒲公英: {names:?}");
+        }
+        s.set_query("yin".into());
+        assert!(s.sel < s.hits.len());
+    }
+
+    /// Spotlight with pinyin typed, on the real app list: target/spotlight-pinyin.png
+    #[test]
+    #[ignore]
+    fn spotlight_pinyin_snapshot() {
+        use windows::Win32::System::Com::{CoInitializeEx, COINIT_APARTMENTTHREADED};
+        unsafe {
+            let _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED);
+        }
+        crate::launchpad::load_now();
+        let mut s = Spotlight::empty(Vec::new(), false);
+        s.pick_up();
+        s.set_query("pgy".into());
+        s.blink = Instant::now();
+        let (w, h, px) = crate::flyout::snapshot_glass(&mut s, 1.25);
+        let path = format!(r"{}\target\spotlight-pinyin.png", env!("CARGO_MANIFEST_DIR"));
+        assert!(crate::gfx::save_png(&path, w, h, &px));
     }
 
     /// Spotlight with a search typed, on the real app list: target/spotlight.png

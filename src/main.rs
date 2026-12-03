@@ -33,6 +33,7 @@ mod gfx;
 mod menu;
 mod menubar;
 mod power;
+mod search;
 mod shell;
 mod snow;
 mod switcher;
