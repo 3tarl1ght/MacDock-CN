@@ -1,4 +1,4 @@
-<div align="center">
+﻿<div align="center">
 
 # MacDock 中文版
 
@@ -14,36 +14,33 @@ Rust + 原生 Win32 写成，不用 Windhawk，也不修改 Explorer，只有一
 
 </div>
 
-> **MacDock-CN** 是 MacDock 的简体中文分支，独立维护，**非官方版本**，与原作者 Jayson Christopher Lim、
-> Apple Inc. 均无隶属关系。安装包只从本仓库 [Releases](https://github.com/3tarl1ght/MacDock-CN/releases)
-> 下载，由本仓库 GitHub Actions 编译并附 SHA-256 校验。原项目为 MIT 协议，保留原作者版权声明；
-> 本分支仅供学习交流，维护者不提供商业授权或商业支持。
+> **MacDock-CN** 是一个把 macOS 体验带到 Windows 11 的开源项目：程序坞、菜单栏、桌面小组件，
+> 全部用 Rust + 原生 Win32 写成。安装包只从本仓库 [Releases](https://github.com/3tarl1ght/MacDock-CN/releases)
+> 下载，由 GitHub Actions 编译并附 SHA-256 校验。本项目仅供学习交流，维护者不提供商业授权或商业支持。
 
 ---
 
 ## 界面
 
 <div align="center">
-<img src="docs/settings.png" alt="MacDock 设置窗口：程序坞、动画、菜单栏与桌面、通用四组选项，全部为简体中文" width="640">
+<img src="docs/settings.png" alt="MacDock 设置窗口：程序坞、动画、菜单栏与桌面、通用四组选项，全部为简体中文" width="520">
+<br><sub>设置窗口</sub>
 </div>
 
 <table>
 <tr>
-<td width="50%"><img src="docs/control-center.png" alt="控制中心：Wi-Fi、蓝牙、深色模式、电源模式、屏幕亮度和音量"></td>
-<td width="50%"><img src="docs/wifi.png" alt="Wi-Fi 弹层：Home 5G 已连接，下面列出其他网络"></td>
+<td width="50%"><img src="docs/control-center.png" alt="控制中心：Wi-Fi、蓝牙、深色模式、电源模式、屏幕亮度和音量" width="100%"></td>
+<td width="50%"><img src="docs/wifi.png" alt="Wi-Fi 弹层：Home 5G 已连接，下面列出其他网络" width="100%"></td>
+</tr>
+<tr>
+<td align="center"><sub>控制中心</sub></td>
+<td align="center"><sub>Wi-Fi 弹层</sub></td>
 </tr>
 </table>
 
 <div align="center">
-<img src="docs/widgets.png" alt="桌面小组件：时钟、日期、日历、电池、系统、倒计时、正在播放、AI 用量、备忘录、任务和天气" width="900">
-</div>
-
-<div align="center">
-<img src="docs/ai-usage.png" alt="AI 用量弹层：Claude Code 与 Codex 的限额、消耗速率、撞线时间和会话列表" width="380">
-</div>
-
-<div align="center">
-<img src="docs/edit-widgets.png" alt="编辑小组件：左侧是小组件列表与添加按钮，右侧设置颜色、标签、日期、列数、大小、玻璃样式和位置" width="760">
+<img src="docs/widgets.png" alt="桌面小组件：时钟、日期、日历、电池、系统、倒计时、正在播放、AI 用量、备忘录、任务和天气" width="780">
+<br><sub>桌面小组件</sub>
 </div>
 
 ## 功能
@@ -81,6 +78,11 @@ Rust + 原生 Win32 写成，不用 Windhawk，也不修改 Explorer，只有一
 - 和 macOS 一样待在所有窗口下面；点一下打开时钟、日历、电池设置或任务管理器
 - 背景玻璃取自当前壁纸，**动态壁纸**也能跟随；定时刷新，数值没变就不重绘
 
+<div align="center">
+<img src="docs/edit-widgets.png" alt="编辑小组件：左侧是小组件列表与添加按钮，右侧设置颜色、标签、日期、列数、大小、玻璃样式和位置" width="560">
+<br><sub>编辑小组件</sub>
+</div>
+
 ### Apps 窗口、启动台与聚焦搜索
 
 - **Apps 窗口**：macOS 26 风格的面板，搜索框边打字边出结果，带分类标签、最近使用和全部已安装应用
@@ -101,6 +103,11 @@ Rust + 原生 Win32 写成，不用 Windhawk，也不修改 Explorer，只有一
 - 数据读自本机日志（`~/.claude/projects`、`~/.codex/sessions`），默认不向任何地方发送
 - 打开 `ClaudeUsageOAuth` 后，用 Claude Code 自己的登录态从 Anthropic 读真实的 5 小时 / 每周限额
 
+<div align="center">
+<img src="docs/ai-usage.png" alt="AI 用量弹层：Claude Code 与 Codex 的限额、消耗速率、撞线时间和会话列表" width="320">
+<br><sub>AI 用量</sub>
+</div>
+
 ### 其它细节
 
 - 程序坞和菜单栏是真正的 **AppBar**：最大化窗口会在它们前面停下
@@ -109,7 +116,7 @@ Rust + 原生 Win32 写成，不用 Windhawk，也不修改 Explorer，只有一
 - **副屏程序坞**：设置里打开后，每块屏幕都可以有程序坞
 - 应用内更新：启动时和每 6 小时检查一次本仓库的 Release，下载后校验 SHA-256 再替换
 
-## 本分支改了什么
+## 相比原版做了什么
 
 | 类型 | 内容 |
 | --- | --- |
@@ -287,12 +294,13 @@ git push origin master
 - 上游只在一台笔记本上开发和测试（Windows 11、2560×1600、125% 缩放、NVIDIA），其他环境可能有粗糙的地方
 - 中文翻译跟随上游新增字符串持续补充，还没覆盖到的界面文案会回落英文
 
-## 致谢
-
-- 上游作者 [@GodrezJr2](https://github.com/GodrezJr2)（Jayson Christopher Lim），以及参与上游的贡献者
-- macOS 与 Dock 是 Apple Inc. 的商标。MacDock 是独立项目，与 Apple 没有隶属或背书关系；本分支同样如此
-
 ## 许可
 
-[MIT](LICENSE)。本分支保留原始版权声明与 MIT 全文，并追加了自己的版权行。
+[MIT](LICENSE)。本项目保留原始版权声明与 MIT 全文，并追加了自己的版权行。
 「仅供学习交流、不商用」是维护者的意愿说明，不改变、也不额外限制 MIT 许可证授予任何人的权利。
+
+---
+
+<sub>本项目基于 Jayson Christopher Lim（[@GodrezJr2](https://github.com/GodrezJr2)）的开源项目
+[MacDock](https://github.com/GodrezJr2/MacDock) 继续开发，原项目同样采用 MIT 协议。macOS 与 Dock 是
+Apple Inc. 的商标；本项目是独立项目，与 Apple 没有隶属或背书关系。</sub>
