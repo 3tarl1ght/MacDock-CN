@@ -760,9 +760,17 @@ pub fn span(secs: i64) -> String {
     let (d, h, m) = (s / 86400, s % 86400 / 3600, s % 3600 / 60);
     if crate::i18n::is_zh() {
         if d > 0 {
-            format!("{d} 天 {h} 小时")
+            if h > 0 {
+                format!("{d} 天 {h} 小时")
+            } else {
+                format!("{d} 天")
+            }
         } else if h > 0 {
-            format!("{h} 小时 {m:02} 分")
+            if m > 0 {
+                format!("{h} 小时 {m} 分")
+            } else {
+                format!("{h} 小时")
+            }
         } else {
             format!("{} 分钟", m.max(if s > 0 { 1 } else { 0 }))
         }

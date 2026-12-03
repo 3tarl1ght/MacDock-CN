@@ -10,7 +10,8 @@ pub enum Lang {
     Zh,
 }
 
-static LANG: AtomicU8 = AtomicU8::new(0);
+/// `Lang::En as u8` is 0, so the unset state needs its own value.
+static LANG: AtomicU8 = AtomicU8::new(u8::MAX);
 
 /// Config value ("auto", "en", "id", "zh") → the language to show. Auto follows the Windows display language.
 pub fn resolve(setting: &str) -> Lang {
@@ -35,6 +36,12 @@ pub fn set(setting: &str) {
 
 pub fn lang() -> Lang {
     match LANG.load(Ordering::Relaxed) {
+        // Nothing set yet: tests, or the first paint before the config is read. Follow Windows, like "auto".
+        u8::MAX => {
+            let l = resolve("auto");
+            LANG.store(l as u8, Ordering::Relaxed);
+            l
+        }
         1 => Lang::Id,
         2 => Lang::Zh,
         _ => Lang::En,
@@ -673,6 +680,52 @@ fn zh(s: &str) -> Option<&'static str> {
         "No wireless devices found" => "未找到无线设备",
         "MM-DD or YYYY-MM-DD" => "月-日 或 年-月-日",
         "e.g. Jakarta" => "例如：上海",
+        // widget editor
+        "Widgets" => "小组件",
+        "Widget" => "小组件",
+        "Add Widget" => "添加小组件",
+        "Layout" => "布局",
+        "Columns" => "列数",
+        "Glass" => "玻璃",
+        "Corner" => "位置",
+        "Top Left" => "左上",
+        "Top Right" => "右上",
+        "Bottom Left" => "左下",
+        "Bottom Right" => "右下",
+        "Analog Clock" => "指针时钟",
+        "Digital Clock" => "数字时钟",
+        "Date" => "日期",
+        "Calendar" => "日历",
+        "Daily Tasks" => "每日任务",
+        "Frosted" => "磨砂",
+        "Clear" => "清透",
+        "Dark" => "深色",
+        "Tinted" => "着色",
+        "Vivid" => "鲜明",
+        "Label" => "标签",
+        "City" => "城市",
+        "Wireless device batteries" => "无线设备电量",
+        "Memory" => "内存",
+        "Disk C:" => "磁盘 C:",
+        // weather
+        "Clear sky" => "晴",
+        "Mostly Clear" => "晴间多云",
+        "Partly Cloudy" => "多云",
+        "Cloudy" => "阴",
+        "Fog" => "雾",
+        "Light Drizzle" => "小毛毛雨",
+        "Drizzle" => "毛毛雨",
+        "Freezing Drizzle" => "冻毛毛雨",
+        "Light Rain" => "小雨",
+        "Rain" => "雨",
+        "Heavy Rain" => "大雨",
+        "Freezing Rain" => "冻雨",
+        "Snow" => "雪",
+        "Light Showers" => "小阵雨",
+        "Showers" => "阵雨",
+        "Heavy Showers" => "强阵雨",
+        "Snow Showers" => "阵雪",
+        "Thunderstorm" => "雷暴",
         _ => return None,
     })
 }

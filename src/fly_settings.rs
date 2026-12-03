@@ -695,7 +695,7 @@ mod tests {
     #[test]
     #[ignore]
     fn snapshot() {
-        for (lang, file) in [("en", "settings"), ("id", "settings_id")] {
+        for (lang, file) in [("en", "settings"), ("zh", "settings_zh"), ("id", "settings_id")] {
             crate::i18n::set(lang);
             let mut s = Settings::new(&Config::default());
             s.cfg.menu_bar = false; // show the restart state

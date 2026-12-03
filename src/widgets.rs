@@ -1738,9 +1738,9 @@ mod tests {
     fn data(n: usize, weather: Option<Result<Weather, String>>) -> Data {
         let mut t = SYSTEMTIME::default();
         (t.wYear, t.wMonth, t.wDay, t.wDayOfWeek, t.wHour, t.wMinute) = (2026, 12, 3, 4, 10, 9);
-        let tasks = vec![(true, "Stretch".to_string()), (false, "Reply to Dina about the slides".to_string()), (false, "Buy milk".to_string()), (false, "Gym".to_string()), (false, "Read".to_string())];
+        let tasks = vec![(true, "拉伸".to_string()), (false, "回复 Dina 幻灯片的事".to_string()), (false, "买牛奶".to_string()), (false, "健身".to_string()), (false, "读书".to_string())];
         let media = Some(Media { title: "Last Christmas".into(), artist: "Wham!".into(), playing: true, art: None });
-        let notes = Arc::new("Pick up the parcel before 5.\nCall the bank about the card, and ask about the yearly fee too.".to_string());
+        let notes = Arc::new("5 点前取快递。\n打电话给银行问年费的事。".to_string());
         Data { t, power: Some((64, false, false)), cpu: 0.23, mem: 0.58, dsk: 0.71, media, ai: None, notes, tasks, weather: vec![weather; n] }
     }
 
@@ -1758,7 +1758,7 @@ mod tests {
         w.place();
         w.festive = true;
         w.build_glass();
-        let wx = WX.with(|w| w.borrow().clone()).unwrap_or(Weather { place: "Tangerang".into(), temp: 31.4, code: 2, day: true, hi: 33.0, lo: 25.0, precip: 0.0, rain_at: None });
+        let wx = WX.with(|w| w.borrow().clone()).unwrap_or(Weather { place: "上海".into(), temp: 31.4, code: 2, day: true, hi: 33.0, lo: 25.0, precip: 0.0, rain_at: None });
         let pm = w.draw_all(&data(n, Some(Ok(wx)))).unwrap();
         let path = format!("target/widgets_{name}.png");
         assert!(gfx::save_png(&path, pm.width(), pm.height(), pm.data()));
@@ -1768,10 +1768,10 @@ mod tests {
     #[ignore]
     fn weather_snapshot() {
         use crate::widget_cfg::{Size::*, Tile};
-        let tile = |s| Tile { size: s, text: "Tangerang".into(), ..Tile::new("weather") };
+        let tile = |s| Tile { size: s, text: "上海".into(), ..Tile::new("weather") };
         shot("weather", vec![tile(Small), tile(Wide), tile(Large)], 4, "frosted");
         for (name, code, day, rain) in [("weather_rain", 51u32, true, Some((17u32, 81u32))), ("weather_night", 0, false, None), ("weather_storm", 95, true, None)] {
-            WX.with(|w| *w.borrow_mut() = Some(Weather { place: "Tangerang".into(), temp: if day { 31.9 } else { 26.0 }, code, day, hi: 33.0, lo: 25.0, precip: 0.03, rain_at: rain }));
+            WX.with(|w| *w.borrow_mut() = Some(Weather { place: "上海".into(), temp: if day { 31.9 } else { 26.0 }, code, day, hi: 33.0, lo: 25.0, precip: 0.03, rain_at: rain }));
             shot(name, vec![tile(Small), tile(Wide)], 4, "frosted");
         }
         WX.with(|w| *w.borrow_mut() = None);
@@ -1781,7 +1781,7 @@ mod tests {
     #[ignore]
     fn widgets_snapshot() {
         use crate::widget_cfg::{Size::*, Tile};
-        let tile = |k: &str, s| Tile { size: s, text: if k == "weather" { "Tangerang".into() } else { String::new() }, ..Tile::new(k) };
+        let tile = |k: &str, s| Tile { size: s, text: if k == "weather" { "上海".into() } else { String::new() }, ..Tile::new(k) };
         shot("small", ["clock", "digital_clock", "date", "month", "battery", "system", "countdown", "now_playing", "ai_usage", "notes", "tasks", "weather"].iter().map(|k| tile(k, Small)).collect(), 4, "frosted");
         shot("wide", ["clock", "digital_clock", "date", "battery", "system", "countdown", "now_playing", "ai_usage", "notes", "tasks", "weather", "month"].iter().map(|k| tile(k, Wide)).collect(), 4, "clear");
         shot("large", ["date", "month", "now_playing", "tasks", "notes", "ai_usage", "weather", "countdown"].iter().map(|k| tile(k, Large)).collect(), 4, "dark");
