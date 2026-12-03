@@ -48,7 +48,7 @@ struct Media {
     title: String,
     artist: String,
     playing: bool,
-    art: Option<Pixmap>,
+    art: Option<Arc<Pixmap>>,
 }
 
 #[derive(Default)]
@@ -108,17 +108,17 @@ fn read_media(st: &Mutex<State>) {
             return None;
         }
         let mut artist = p.Artist().map(|a| a.to_string()).unwrap_or_default();
+        let source = s.SourceAppUserModelId().map(|a| a.to_string()).unwrap_or_default();
         if artist.is_empty() {
-            let id = s.SourceAppUserModelId().map(|a| a.to_string()).unwrap_or_default();
-            artist = crate::shell::friendly_name(None, Some(&id), &id);
+            artist = crate::shell::friendly_name(None, Some(&source), &source);
         }
         let playing = s.GetPlaybackInfo().and_then(|i| i.PlaybackStatus()).is_ok_and(|x| x == Playback::Playing);
         // keep the old art while the song is the same
-        let same = st.lock().unwrap().media.as_ref().is_some_and(|m| m.title == title);
+        let same = st.lock().unwrap().media.as_ref().is_some_and(|m| m.title == title && m.artist == artist);
         let art = if same {
             st.lock().unwrap().media.as_mut().and_then(|m| m.art.take())
         } else {
-            (|| -> Option<Pixmap> {
+            (|| -> Option<Arc<Pixmap>> {
                 let stream = p.Thumbnail().ok()?.OpenReadAsync().ok()?.get().ok()?;
                 let size = stream.Size().ok()? as u32;
                 if size == 0 || size > 8 << 20 {
@@ -128,9 +128,17 @@ fn read_media(st: &Mutex<State>) {
                 r.LoadAsync(size).ok()?.get().ok()?;
                 let mut buf = vec![0u8; size as usize];
                 r.ReadBytes(&mut buf).ok()?;
-                crate::gfx::image_bytes(&buf, 120)
+                crate::gfx::image_bytes(&buf, 120).map(Arc::new)
             })()
         };
+        // NetEase's session has no thumbnail; fall back to its public cover search. The result is
+        // cached by media_art, so the 2 s tick does not keep querying the service.
+        let art = art.or_else(|| {
+            let src = source.to_ascii_lowercase();
+            (src.contains("cloudmusic") || src.contains("netease") || src.contains("orpheus") || source.contains("网易云"))
+                .then(|| crate::media_art::netease_cover(&title, &artist))
+                .flatten()
+        });
         Some(Media { title, artist, playing, art })
     };
     let m = read();

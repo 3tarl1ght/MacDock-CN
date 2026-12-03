@@ -100,7 +100,8 @@ fn read_media(prev: Option<&Media>) -> Option<Media> {
 }
 
 /// NetEase Cloud Music does not publish a Windows media session, but its main window title is
-/// "song - artist" and its audio session tells whether it is playing, so at least the song shows.
+/// "song - artist" and its audio session tells whether it is playing, so the song shows; its album
+/// cover comes from the public music.163.com search API.
 fn read_netease() -> Option<Media> {
     let hwnd = unsafe { FindWindowW(w!("OrpheusBrowserHost"), None) }.ok()?;
     let mut buf = [0u16; 512];
@@ -111,7 +112,8 @@ fn read_netease() -> Option<Media> {
     let (title, artist) = netease_title(&String::from_utf16_lossy(&buf[..n as usize]))?;
     let mut pid = 0u32;
     unsafe { GetWindowThreadProcessId(hwnd, Some(&mut pid)) };
-    Some(Media { title, artist, playing: audio_active(pid), art: None, controllable: false })
+    let art = crate::media_art::netease_cover(&title, &artist);
+    Some(Media { title, artist, playing: audio_active(pid), art, controllable: false })
 }
 
 fn netease_title(title: &str) -> Option<(String, String)> {
@@ -571,9 +573,10 @@ mod tests {
     fn netease_live() {
         com();
         let m = read_netease().expect("NetEase window with a song");
-        println!("{} / {} playing={} controllable={}", m.title, m.artist, m.playing, m.controllable);
+        println!("{} / {} playing={} controllable={} art={}", m.title, m.artist, m.playing, m.controllable, m.art.is_some());
         assert!(!m.title.is_empty());
         assert!(!m.controllable);
+        assert!(m.art.is_some(), "NetEase album art should come from the cover search");
     }
 
     /// Live check against Open-Meteo (cargo test weather_live -- --ignored --nocapture).

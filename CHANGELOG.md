@@ -11,6 +11,12 @@ Each release on GitHub uses its section from this file as its notes.
 
 暂无。
 
+## [0.8.9] - 2026-12-03
+
+### 新增
+- 网易云音乐正在播放的专辑封面：网易云不通过 Windows 媒体会话提供缩略图，现在会按歌曲名和歌手
+  查询网易云的公开接口，显示真实专辑封面。结果按歌曲缓存，离线或没有匹配到歌曲时保留原来的音符占位图。
+
 ## [0.8.8] - 2026-12-03
 
 ### 修复
@@ -474,7 +480,8 @@ First public release: a macOS-style dock (magnification, genie minimize and rest
 attention bounce, recent apps and a Downloads stack) and menu bar (battery, Wi-Fi, Control Center, tray icons and
 AI usage flyouts) for Windows 11, written in Rust.
 
-[Unreleased]: https://github.com/3tarl1ght/MacDock-CN/compare/v0.8.8...master
+[Unreleased]: https://github.com/3tarl1ght/MacDock-CN/compare/v0.8.9...master
+[0.8.9]: https://github.com/3tarl1ght/MacDock-CN/compare/v0.8.8...v0.8.9
 [0.8.8]: https://github.com/3tarl1ght/MacDock-CN/compare/v0.8.7...v0.8.8
 [0.8.7]: https://github.com/3tarl1ght/MacDock-CN/compare/v0.8.6...v0.8.7
 [0.8.6]: https://github.com/3tarl1ght/MacDock-CN/compare/v0.8.5...v0.8.6

@@ -32,6 +32,7 @@ mod genie_gpu;
 mod gfx;
 mod menu;
 mod menubar;
+mod media_art;
 mod power;
 mod search;
 mod shell;
