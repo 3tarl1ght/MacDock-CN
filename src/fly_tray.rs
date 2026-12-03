@@ -99,10 +99,8 @@ impl Content for TrayFly {
                     ui.fill(cx, cy, CELL, ch, 9.0, white(0x24));
                 }
                 if let Some(img) = &ic.image {
-                    ui.image(img, cx + (CELL - 20.0) / 2.0, cy + (ch - 20.0) / 2.0, 20.0, 20.0);
-                    if ic.flash {
-                        // WeChat's unread blink keeps its cell; dim the bitmap instead of reflowing
-                        ui.fill(cx + (CELL - 20.0) / 2.0, cy + (ch - 20.0) / 2.0, 20.0, 20.0, 4.0, (0, 0, 0, 0x9A));
+                    if !ic.flash {
+                        ui.image(img, cx + (CELL - 20.0) / 2.0, cy + (ch - 20.0) / 2.0, 20.0, 20.0);
                     }
                 }
                 shown.push((ic.hwnd, ic.uid));

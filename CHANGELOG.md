@@ -11,6 +11,12 @@ Each release on GitHub uses its section from this file as its notes.
 
 暂无。
 
+## [0.8.7] - 2026-12-03
+
+### 修复
+- 微信新消息的托盘闪烁改成 Windows 原生效果：图标在原来的固定格子里直接消失再出现，不再变暗；
+  格子仍然保留，所以图标数量和网格布局不会跳动。
+
 ## [0.8.6] - 2026-12-03
 
 ### 修复
@@ -462,7 +468,8 @@ First public release: a macOS-style dock (magnification, genie minimize and rest
 attention bounce, recent apps and a Downloads stack) and menu bar (battery, Wi-Fi, Control Center, tray icons and
 AI usage flyouts) for Windows 11, written in Rust.
 
-[Unreleased]: https://github.com/3tarl1ght/MacDock-CN/compare/v0.8.6...master
+[Unreleased]: https://github.com/3tarl1ght/MacDock-CN/compare/v0.8.7...master
+[0.8.7]: https://github.com/3tarl1ght/MacDock-CN/compare/v0.8.6...v0.8.7
 [0.8.6]: https://github.com/3tarl1ght/MacDock-CN/compare/v0.8.5...v0.8.6
 [0.8.5]: https://github.com/3tarl1ght/MacDock-CN/compare/v0.8.4...v0.8.5
 [0.8.4]: https://github.com/3tarl1ght/MacDock-CN/compare/v0.8.3...v0.8.4

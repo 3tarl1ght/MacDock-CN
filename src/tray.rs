@@ -30,7 +30,7 @@ pub struct Icon {
     pub name: String,
     pub hidden: bool,
     pub image: Option<Pixmap>,
-    /// the app briefly cleared its icon (WeChat's unread-message blink): keep the slot and dim it
+    /// the app briefly cleared its icon (WeChat's unread-message blink): leave the fixed cell blank
     pub flash: bool,
     /// a delete is held for a moment: some apps delete and re-add the same icon on every update
     pub gone_at: Option<Instant>,
@@ -264,8 +264,8 @@ fn on_notify(host: &mut Host, b: &[u8]) -> bool {
             if flags & 2 != 0 {
                 let hicon = u32_at(n, 20);
                 if hicon == 0 {
-                    // WeChat blinks an unread icon by setting hIcon = 0 and then back. Keep the last
-                    // bitmap and dim its fixed slot instead of dropping the cell and reflowing the grid.
+                    // WeChat blinks an unread icon by setting hIcon = 0 and then back. Keep the cell
+                    // (so the grid never reflows) but draw it blank, like Explorer's native blink.
                     ic.flash = true;
                 } else {
                     if hicon != ic.hicon || ic.image.is_none() {
@@ -429,6 +429,6 @@ mod tests {
     fn a_flashing_icon_stays_in_place() {
         let mut ic = sample_icon();
         ic.flash = true;
-        assert!(ic.shown(), "WeChat's hIcon = 0 blink keeps the cell, only the bitmap dims");
+        assert!(ic.shown(), "WeChat's hIcon = 0 blink keeps the cell; only the bitmap is left blank");
     }
 }
