@@ -952,13 +952,17 @@ impl Widgets {
             let tw = x + w - pad - tx;
             self.text_fit(pm, &m.title, 15.0, 700, WHITE, 0xFF, tx, y + pad + 6.0 * u, 0, tw);
             self.text_fit(pm, &m.artist, 13.0, 500, WHITE, 0xB0, tx, y + pad + 28.0 * u, 0, tw);
-            let cy = y + h - pad - 20.0 * u;
+            // controls live in the empty middle of the right column, just under the artist
+            let cy = (y + h * 0.55).max(y + pad + 64.0 * u);
             if m.controllable {
-                self.media_button(pm, i, 0, tx + 16.0 * u, cy, 17.0, m.playing);
-                self.media_button(pm, i, 1, tx + 60.0 * u, cy, 22.0, m.playing);
-                self.media_button(pm, i, 2, tx + 104.0 * u, cy, 17.0, m.playing);
-            } else {
-                self.text(pm, tr("NetEase Cloud Music"), 11.0, 500, WHITE, 0x70, tx, cy, 0);
+                let cx = tx + (x + w - pad - tx) / 2.0;
+                for (which, dx, size, radius) in [(0, -44.0, 16.0, 16.0), (1, 0.0, 21.0, 18.0), (2, 44.0, 16.0, 16.0)] {
+                    dot(pm, cx + dx * u, cy, radius * u, WHITE, 0x18);
+                    self.media_button(pm, i, which, cx + dx * u, cy, size, m.playing);
+                }
+            }
+            if m.netease {
+                self.text(pm, tr("NetEase Cloud Music"), 11.0, 500, WHITE, 0x70, tx, y + h - pad - 20.0 * u, 0);
             }
             return;
         }
@@ -1752,7 +1756,7 @@ mod tests {
         let mut t = SYSTEMTIME::default();
         (t.wYear, t.wMonth, t.wDay, t.wDayOfWeek, t.wHour, t.wMinute) = (2026, 12, 3, 4, 10, 9);
         let tasks = vec![(true, "拉伸".to_string()), (false, "回复 Dina 幻灯片的事".to_string()), (false, "买牛奶".to_string()), (false, "健身".to_string()), (false, "读书".to_string())];
-        let media = Some(Media { title: "Last Christmas".into(), artist: "Wham!".into(), playing: true, art: None, controllable: true });
+        let media = Some(Media { title: "Last Christmas".into(), artist: "Wham!".into(), playing: true, art: None, controllable: true, netease: false });
         let notes = Arc::new("5 点前取快递。\n打电话给银行问年费的事。".to_string());
         Data { t, power: Some((64, false, false)), cpu: 0.23, mem: 0.58, dsk: 0.71, media, ai: None, notes, tasks, weather: vec![weather; n] }
     }

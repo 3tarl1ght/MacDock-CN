@@ -12,6 +12,7 @@ use std::time::{Duration, Instant, SystemTime};
 use tiny_skia::Pixmap;
 use windows::core::{w, Interface};
 use windows::Win32::Foundation::{HWND, LPARAM, WPARAM};
+use windows::Win32::UI::Input::KeyboardAndMouse::{keybd_event, KEYBD_EVENT_FLAGS, KEYEVENTF_KEYUP};
 use windows::Win32::UI::WindowsAndMessaging::{
     FindWindowW, GetWindowTextW, GetWindowThreadProcessId, PostMessageW, WM_APP,
 };
@@ -54,12 +55,16 @@ pub struct Media {
     pub artist: String,
     pub playing: bool,
     pub art: Option<Arc<Pixmap>>,
-    /// False for players that publish no media session (NetEase Cloud Music): the widget shows the song
-    /// but cannot offer working buttons.
+    /// False only for a player that has no media session and no fallback. NetEase Cloud Music is
+    /// controllable through the system media keys even though it publishes no session.
     pub controllable: bool,
+    /// Shown as the source line on the wide card.
+    pub netease: bool,
 }
 
 static MEDIA: Mutex<Option<Media>> = Mutex::new(None);
+/// NetEase keeps its audio session active while paused, so remember what our own pause button did.
+static NETEASE_PLAY: Mutex<Option<(String, bool)>> = Mutex::new(None);
 static MEDIA_GEN: AtomicU64 = AtomicU64::new(0);
 static MEDIA_WANT: AtomicBool = AtomicBool::new(false);
 static MEDIA_KICK: AtomicBool = AtomicBool::new(false);
@@ -68,7 +73,10 @@ static MEDIA_STARTED: OnceLock<()> = OnceLock::new();
 fn read_media(prev: Option<&Media>) -> Option<Media> {
     use windows::Media::Control::GlobalSystemMediaTransportControlsSessionPlaybackStatus as Playback;
     use windows::Storage::Streams::DataReader;
-    let Some(s) = crate::fly_cc::session() else { return read_netease() };
+    let Some(s) = crate::fly_cc::session() else {
+        return read_netease();
+    };
+    clear_netease_play();
     let p = s.TryGetMediaPropertiesAsync().ok()?.get().ok()?;
     let title = p.Title().ok()?.to_string();
     if title.is_empty() {
@@ -96,14 +104,14 @@ fn read_media(prev: Option<&Media>) -> Option<Media> {
             crate::gfx::image_bytes(&buf, 256).map(Arc::new)
         })(),
     };
-    Some(Media { title, artist, playing, art, controllable: true })
+    Some(Media { title, artist, playing, art, controllable: true, netease: false })
 }
 
 /// NetEase Cloud Music does not publish a Windows media session, but its main window title is
 /// "song - artist" and its audio session tells whether it is playing, so the song shows; its album
-/// cover comes from the public music.163.com search API.
+/// cover comes from the public music.163.com search API and its buttons use the system media keys.
 fn read_netease() -> Option<Media> {
-    let hwnd = unsafe { FindWindowW(w!("OrpheusBrowserHost"), None) }.ok()?;
+    let hwnd = netease_window()?;
     let mut buf = [0u16; 512];
     let n = unsafe { GetWindowTextW(hwnd, &mut buf) };
     if n <= 0 {
@@ -112,8 +120,80 @@ fn read_netease() -> Option<Media> {
     let (title, artist) = netease_title(&String::from_utf16_lossy(&buf[..n as usize]))?;
     let mut pid = 0u32;
     unsafe { GetWindowThreadProcessId(hwnd, Some(&mut pid)) };
+    let playing = netease_playing(&title, pid);
     let art = crate::media_art::netease_cover(&title, &artist);
-    Some(Media { title, artist, playing: audio_active(pid), art, controllable: false })
+    Some(Media { title, artist, playing, art, controllable: true, netease: true })
+}
+
+fn netease_window() -> Option<HWND> {
+    unsafe { FindWindowW(w!("OrpheusBrowserHost"), None) }.ok()
+}
+
+/// `audio_active` stays true while NetEase is paused, so a pause made from our button is kept for
+/// that same song. A different song (or another player) starts from the real audio state again.
+fn netease_playing(title: &str, pid: u32) -> bool {
+    let forced = {
+        let Ok(mut f) = NETEASE_PLAY.lock() else { return audio_active(pid) };
+        match f.as_ref() {
+            Some((t, p)) if t == title => Some(*p),
+            Some(_) => {
+                *f = None;
+                None
+            }
+            None => None,
+        }
+    };
+    forced.unwrap_or_else(|| audio_active(pid))
+}
+
+fn clear_netease_play() {
+    if let Ok(mut f) = NETEASE_PLAY.lock() {
+        *f = None;
+    }
+}
+
+/// Flip the displayed NetEase state right away; the reader would otherwise report the still-active
+/// audio session as playing.
+fn set_netease_playing(which: u8) {
+    if which != 1 {
+        return;
+    }
+    let Some(title) = netease_now_title() else { return };
+    let next = !netease_known_playing(&title).unwrap_or(true);
+    if let Ok(mut media) = MEDIA.lock() {
+        if let Some(m) = media.as_mut().filter(|m| m.netease && m.title == title) {
+            m.playing = next;
+        }
+    }
+    if let Ok(mut f) = NETEASE_PLAY.lock() {
+        *f = Some((title, next));
+    }
+    MEDIA_GEN.fetch_add(1, Ordering::Relaxed);
+    notify();
+}
+
+fn netease_now_title() -> Option<String> {
+    let hwnd = netease_window()?;
+    let mut buf = [0u16; 512];
+    let n = unsafe { GetWindowTextW(hwnd, &mut buf) };
+    if n <= 0 {
+        return None;
+    }
+    netease_title(&String::from_utf16_lossy(&buf[..n as usize])).map(|(title, _)| title)
+}
+
+fn netease_known_playing(title: &str) -> Option<bool> {
+    if let Ok(m) = MEDIA.lock() {
+        if let Some(m) = m.as_ref().filter(|m| m.netease && m.title == title) {
+            return Some(m.playing);
+        }
+    }
+    if let Ok(f) = NETEASE_PLAY.lock() {
+        if let Some((t, p)) = f.as_ref().filter(|(t, _)| t == title) {
+            return Some(*p);
+        }
+    }
+    None
 }
 
 fn netease_title(title: &str) -> Option<(String, String)> {
@@ -159,6 +239,7 @@ fn same(a: &Option<Media>, b: &Option<Media>) -> bool {
                 && a.playing == b.playing
                 && a.art.is_some() == b.art.is_some()
                 && a.controllable == b.controllable
+                && a.netease == b.netease
         }
         _ => false,
     }
@@ -210,10 +291,29 @@ pub fn media_cmd(which: u8) {
             if let Ok(op) = r {
                 let _ = op.get();
             }
+        } else if netease_window().is_some() {
+            // NetEase publishes no session, but it handles the system media keys. They are global,
+            // which is what the hardware media keys send too.
+            set_netease_playing(which);
+            let vk = media_key_code(which);
+            unsafe {
+                keybd_event(vk, 0, KEYBD_EVENT_FLAGS(0), 0);
+                std::thread::sleep(Duration::from_millis(20));
+                keybd_event(vk, 0, KEYEVENTF_KEYUP, 0);
+            }
         }
         std::thread::sleep(Duration::from_millis(250));
         MEDIA_KICK.store(true, Ordering::Relaxed);
     });
+}
+
+/// VK_MEDIA_PREV_TRACK / VK_MEDIA_PLAY_PAUSE / VK_MEDIA_NEXT_TRACK.
+fn media_key_code(which: u8) -> u8 {
+    match which {
+        0 => 0xB1,
+        2 => 0xB0,
+        _ => 0xB3,
+    }
 }
 
 // ------------------------------------------------------------------ weather
@@ -567,7 +667,35 @@ mod tests {
         assert_eq!(netease_title("no separator"), None);
     }
 
-    /// Live check of the NetEase fallback (cargo test netease_live -- --ignored --nocapture).
+    #[test]
+    fn netease_uses_the_system_media_keys() {
+        assert_eq!(media_key_code(0), 0xB1);
+        assert_eq!(media_key_code(1), 0xB3);
+        assert_eq!(media_key_code(2), 0xB0);
+    }
+
+    /// Live check of the NetEase fallback (cargo test netease_pause_toggles -- --ignored --nocapture).
+    #[test]
+    #[ignore]
+    fn netease_pause_toggles() {
+        com();
+        if !read_netease().expect("NetEase window").playing {
+            media_cmd(1);
+            std::thread::sleep(Duration::from_secs(1));
+        }
+        let before = read_netease().expect("NetEase playing");
+        assert!(before.playing, "start from playing");
+        media_cmd(1);
+        std::thread::sleep(Duration::from_secs(1));
+        let paused = read_netease().expect("NetEase paused");
+        assert!(!paused.playing, "pause button should show play");
+        media_cmd(1);
+        std::thread::sleep(Duration::from_secs(1));
+        let resumed = read_netease().expect("NetEase resumed");
+        assert!(resumed.playing, "play button should show pause again");
+        println!("{} playing={} -> paused={} -> resumed={}", resumed.title, before.playing, paused.playing, resumed.playing);
+    }
+
     #[test]
     #[ignore]
     fn netease_live() {
@@ -575,7 +703,8 @@ mod tests {
         let m = read_netease().expect("NetEase window with a song");
         println!("{} / {} playing={} controllable={} art={}", m.title, m.artist, m.playing, m.controllable, m.art.is_some());
         assert!(!m.title.is_empty());
-        assert!(!m.controllable);
+        assert!(m.controllable, "NetEase is controlled through the system media keys");
+        assert!(m.netease);
         assert!(m.art.is_some(), "NetEase album art should come from the cover search");
     }
 

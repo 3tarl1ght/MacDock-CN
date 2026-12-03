@@ -11,6 +11,13 @@ Each release on GitHub uses its section from this file as its notes.
 
 暂无。
 
+## [0.9.2] - 2026-12-03
+
+### 新增
+- 音乐小组件在封面右侧、作者下方增加上一首、播放/暂停、下一首按钮。网易云不提供媒体会话时
+  通过系统媒体键控制，其他播放器仍走系统媒体会话；网易云的来源文字保留在卡片底部。
+- 播放/暂停按钮会跟随状态切换：暂停后变成播放按钮，恢复播放后变回暂停按钮。
+
 ## [0.9.1] - 2026-12-03
 
 ### 修复
@@ -491,7 +498,8 @@ First public release: a macOS-style dock (magnification, genie minimize and rest
 attention bounce, recent apps and a Downloads stack) and menu bar (battery, Wi-Fi, Control Center, tray icons and
 AI usage flyouts) for Windows 11, written in Rust.
 
-[Unreleased]: https://github.com/3tarl1ght/MacDock-CN/compare/v0.9.1...master
+[Unreleased]: https://github.com/3tarl1ght/MacDock-CN/compare/v0.9.2...master
+[0.9.2]: https://github.com/3tarl1ght/MacDock-CN/compare/v0.9.1...v0.9.2
 [0.9.1]: https://github.com/3tarl1ght/MacDock-CN/compare/v0.9.0...v0.9.1
 [0.9.0]: https://github.com/3tarl1ght/MacDock-CN/compare/v0.8.9...v0.9.0
 [0.8.9]: https://github.com/3tarl1ght/MacDock-CN/compare/v0.8.8...v0.8.9
