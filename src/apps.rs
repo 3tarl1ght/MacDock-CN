@@ -118,6 +118,7 @@ const TOUCH_END_MS: u128 = 90;
 const ID_SEARCH: u32 = 1;
 const ID_MORE: u32 = 2;
 const ID_CHIP: u32 = 10; // 10.. the category chips
+const ID_ALL: u32 = ID_CHIP + CATS.len() as u32; // the "All" chip, after every category id
 const ID_APP: u32 = 100; // 100.. the cells drawn, an index into `cells`
 
 pub struct Apps {
@@ -344,28 +345,30 @@ impl Apps {
 
     fn draw_chips(&mut self, ui: &mut Ui) {
         let cw = ui.w;
-        let widths: Vec<f32> = self.cats.iter().map(|&c| ui.text_w(t(CATS[c].0), 11.0, 400) + 16.0).collect();
+        // "All" is a real chip, not an absence: once a category is picked it is the only way back.
+        let mut chips: Vec<(u32, &str)> = vec![(ID_ALL, t("All"))];
+        chips.extend(self.cats.iter().map(|&c| (ID_CHIP + c as u32, t(CATS[c].0))));
+        let widths: Vec<f32> = chips.iter().map(|&(_, label)| ui.text_w(label, 11.0, 400) + 16.0).collect();
         let gap = 6.0;
         let total: f32 = widths.iter().sum::<f32>() + gap * (widths.len().saturating_sub(1)) as f32;
         self.chip_max = (total - cw).max(0.0);
         self.chip_scroll = self.chip_scroll.clamp(0.0, self.chip_max);
         let fade = [0.0, 0.0, if self.chip_scroll > 1.0 { 16.0 } else { 0.0 }, if self.chip_scroll < self.chip_max - 1.0 { 16.0 } else { 0.0 }];
-        let (cats, sel, scroll) = (self.cats.clone(), self.cat, self.chip_scroll);
+        let (sel, scroll) = (self.cat, self.chip_scroll);
         // when they fit, spread them across the width like macOS does
         let extra = if self.chip_max <= 0.0 && widths.len() > 1 { (cw - total) / (widths.len() - 1) as f32 } else { 0.0 };
         let mut over = false;
         ui.layer(0.0, CHIP_Y - 2.0, cw, CHIP_H + 4.0, 1.0, 1.0, fade, |ui| {
             let mut x = -scroll;
-            for (k, &c) in cats.iter().enumerate() {
+            for (k, &(id, label)) in chips.iter().enumerate() {
                 let w = widths[k];
-                let id = ID_CHIP + c as u32;
                 let hov = ui.hit(id, x, CHIP_Y, w, CHIP_H);
                 over |= hov;
-                let on = sel == Some(c);
+                let on = if id == ID_ALL { sel.is_none() } else { sel == Some((id - ID_CHIP) as usize) };
                 let pressed = ui.pressed == Some(id);
                 let bg = white(if on { 0x52 } else if pressed { 0x33 } else if hov { 0x28 } else { 0x17 });
                 ui.fill(x, CHIP_Y, w, CHIP_H, 6.0, bg);
-                ui.text_mid(x + 8.0, CHIP_Y + CHIP_H / 2.0, t(CATS[c].0), 11.0, 400, white(if on { 0xFF } else { 0xD9 }), 0.0);
+                ui.text_mid(x + 8.0, CHIP_Y + CHIP_H / 2.0, label, 11.0, 400, white(if on { 0xFF } else { 0xD9 }), 0.0);
                 x += w + gap + extra;
             }
         });
@@ -544,6 +547,10 @@ impl Content for Apps {
                 Cmd::None
             }
             ID_MORE => Cmd::Settings,
+            ID_ALL => {
+                self.set_cat(None);
+                Cmd::None
+            }
             _ if (ID_CHIP..ID_APP).contains(&id) => {
                 let c = (id - ID_CHIP) as usize;
                 self.set_cat(if self.cat == Some(c) { None } else { Some(c) });
@@ -676,6 +683,10 @@ mod tests {
         a.set_cat(Some(4));
         assert!(a.recent.is_empty());
         assert_eq!(a.shown.iter().map(|&i| a.apps[i].name.as_str()).collect::<Vec<_>>(), ["Discord"]);
+        assert!(matches!(a.click(ID_ALL, 0.0), Cmd::None));
+        assert_eq!(a.cat, None, "All returns to the whole list");
+        assert_eq!(a.shown.len(), 5);
+        a.set_cat(Some(4));
         assert!(matches!(a.escape(), Cmd::None));
         assert_eq!(a.cat, None);
         a.set_query("st".into());

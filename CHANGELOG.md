@@ -11,6 +11,11 @@ Each release on GitHub uses its section from this file as its notes.
 
 暂无。
 
+## [0.9.0] - 2026-12-03
+
+### 新增
+- 应用窗口的分类栏增加「全部」，默认选中；点过其他分类后可以一键回到所有应用。
+
 ## [0.8.9] - 2026-12-03
 
 ### 新增
@@ -480,7 +485,8 @@ First public release: a macOS-style dock (magnification, genie minimize and rest
 attention bounce, recent apps and a Downloads stack) and menu bar (battery, Wi-Fi, Control Center, tray icons and
 AI usage flyouts) for Windows 11, written in Rust.
 
-[Unreleased]: https://github.com/3tarl1ght/MacDock-CN/compare/v0.8.9...master
+[Unreleased]: https://github.com/3tarl1ght/MacDock-CN/compare/v0.9.0...master
+[0.9.0]: https://github.com/3tarl1ght/MacDock-CN/compare/v0.8.9...v0.9.0
 [0.8.9]: https://github.com/3tarl1ght/MacDock-CN/compare/v0.8.8...v0.8.9
 [0.8.8]: https://github.com/3tarl1ght/MacDock-CN/compare/v0.8.7...v0.8.8
 [0.8.7]: https://github.com/3tarl1ght/MacDock-CN/compare/v0.8.6...v0.8.7
