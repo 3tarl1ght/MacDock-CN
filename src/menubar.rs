@@ -112,6 +112,7 @@ enum Item {
     Net,
     Apps,
     Search,
+    Ime,
     Cc,
     Clock,
 }
@@ -238,6 +239,28 @@ fn net_now() -> Option<Net> {
         6 => Some(Net::WifiLimited),
         7 => Some(Net::WiredLimited),
         _ => None,
+    }
+}
+
+/// The input language of the window in front, as short as the taskbar's old indicator: 中 for a Chinese
+/// layout, ENG for English, the two kana for Japanese and Korean, the language id otherwise.
+fn layout_label(h: HWND) -> String {
+    use windows::Win32::UI::Input::KeyboardAndMouse::GetKeyboardLayout;
+    if h.is_invalid() {
+        return String::new();
+    }
+    let mut pid = 0u32;
+    let tid = unsafe { GetWindowThreadProcessId(h, Some(&mut pid)) };
+    if tid == 0 {
+        return String::new();
+    }
+    let hkl = unsafe { GetKeyboardLayout(tid) };
+    match (hkl.0 as u32) & 0xFFFF {
+        0x0804 | 0x0404 | 0x0C04 | 0x1004 | 0x1404 => "中".into(),
+        0x0409 => "ENG".into(),
+        0x0411 => "あ".into(),
+        0x0412 => "한".into(),
+        lang => format!("{lang:04X}"),
     }
 }
 
@@ -380,6 +403,7 @@ pub struct MenuBar {
     app_name: String,
     names: HashMap<u32, String>,
     clock: String,
+    ime: String, // the input language of the app in front: 中, ENG, …
     update: bool, // a newer release is out: dot on the logo, item in its menu
     battery: Option<(u8, bool, bool)>,
     net: Net,
@@ -398,7 +422,7 @@ impl MenuBar {
             hwnd, shell: Shell::default(), dpi, screen_w: sw, screen_h: sh, appbar: false, hidden: false, tray, battery_pct,
             ai, ai_gen: u64::MAX, ai_label: String::new(), ai_pct: None, ai_live: false,
             surface: None, dark_text: false, slots: Vec::new(), hover: None, open: None, target: HWND::default(),
-            app_name: "File Explorer".into(), names: HashMap::new(), clock: clock_text(), update: false, battery: b, net: n,
+            app_name: "File Explorer".into(), names: HashMap::new(), clock: clock_text(), ime: String::new(), update: false, battery: b, net: n,
             tracking: false, dirty: true, auto_hide_dock: false,
         }
     }
@@ -552,6 +576,12 @@ impl MenuBar {
         let c = clock_text();
         if c != self.clock {
             self.clock = c;
+            self.dirty = true;
+        }
+        // the input language follows the app in front; a click on it cycles layouts with Win+Space
+        let ime = layout_label(self.target);
+        if !ime.is_empty() && ime != self.ime {
+            self.ime = ime;
             self.dirty = true;
         }
         let u = crate::update::available().is_some();
@@ -749,6 +779,13 @@ impl MenuBar {
             Item::Cc => return Some(BarAct::Flyout(Extra::ControlCenter, l, r)),
             Item::Search => return Some(BarAct::Flyout(Extra::Spotlight, l, r)),
             Item::Apps => return Some(BarAct::Flyout(Extra::Launchpad, l, r)),
+            Item::Ime => {
+                // the taskbar's old language indicator did the same: Win+Space cycles the input language
+                key(&[0x5B, 0x20]);
+                self.ime = layout_label(self.target);
+                self.dirty = true;
+                return None;
+            }
             Item::Clock => return Some(BarAct::Flyout(Extra::Calendar, l, r)),
         }
     }
@@ -1039,6 +1076,7 @@ impl MenuBar {
             }
             Item::Net => if matches!(self.net, Net::WifiLimited | Net::WiredLimited) { 17.0 + NET_BANG } else { 17.0 },
             Item::Search => self.text_w("\u{E721}", self.glyph_font(GLYPH_PX)),
+            Item::Ime => self.text_w(&self.ime, self.font(500)),
             Item::Apps => self.text_w("\u{F0E2}", self.glyph_font(GLYPH_PX)),
             Item::Cc => 17.0,
             Item::Clock => self.text_w(&self.clock, self.font(400)),
@@ -1063,7 +1101,7 @@ impl MenuBar {
         if self.battery.is_some() {
             right.push(Item::Battery);
         }
-        right.extend([Item::Net, Item::Apps, Item::Search, Item::Cc, Item::Clock]);
+        right.extend([Item::Net, Item::Apps, Item::Search, Item::Ime, Item::Cc, Item::Clock]);
         let mut x = self.screen_w - SIDE;
         for it in right.into_iter().rev() {
             let w = self.content_w(it) + PAD_X * 2.0;
@@ -1150,6 +1188,7 @@ impl MenuBar {
                     Net::Off => draw_wifi_slashed(&mut content, cx, mid - 6.25 * dpi, 17.0 * dpi, 12.5 * dpi),
                 },
                 Item::Search => self.draw_text(&mut content, "\u{E721}", self.glyph_font(GLYPH_PX), cx, mid),
+                Item::Ime => self.draw_text(&mut content, &self.ime, self.font(500), cx, mid),
                 Item::Apps => self.draw_text(&mut content, "\u{F0E2}", self.glyph_font(GLYPH_PX), cx, mid),
                 Item::Cc => draw_cc(&mut content, cx, mid, dpi),
                 Item::Clock => self.draw_text(&mut content, &self.clock, self.font(400), cx, mid),
