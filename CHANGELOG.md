@@ -9,11 +9,28 @@ Each release on GitHub uses its section from this file as its notes.
 
 ## [Unreleased]
 
-### 修复
-- 更新检查把 `0.6.2-cn2` 和 `0.6.2-cn1` 当成同一个版本，同一上游版本内的 `-cnN` 递增不会被提示。版本比较现在把
-  `-cnN` 当作第四位，`cn2` 高于 `cn1`，`0.7.0` 仍高于 `0.7.0-cn1` 之外的任何 `0.6.x`。
+暂无。上游的新改动同步进来后先记在这里，发版时再挪到对应版本小节。
 
-上游的新改动同步进来后先记在这里，发版时再挪到对应版本小节。
+## [0.6.2-cn3] - 2026-12-03
+
+仓库迁出 fork 关系、成为独立仓库 `MacDock-CN`，并收录菜单栏输入语言指示等三处改进。
+
+### 新增
+- 菜单栏显示当前窗口的输入语言（中文 `中`、英文 `ENG`、日文 `あ`、韩文 `한`），点一下等同于 Win+Space，
+  不用记快捷键也能切输入法。
+
+### 修复
+- 蓝牙耳机、手柄短暂掉线时，电池小组件会跟着消失，程序坞少一个图标又长回来，反复伸缩。现在设备掉线后
+  图标再保留 2 分钟，真的没了才摘掉。
+- 动态壁纸（Wallpaper Engine 等）登录后启动较慢，或从游戏里恢复时，程序坞毛玻璃会一直停在纯 Windows
+  壁纸上。现在登录后前几秒和唤醒后会重新取样，检测到动态壁纸时每次刷新都看一眼桌面。
+- 更新检查把 `0.6.2-cn2` 和 `0.6.2-cn1` 当成同一个版本，同一上游版本内的 `-cnN` 递增不会被提示。版本比较
+  现在把 `-cnN` 当作第四位，`cn2` 高于 `cn1`。
+
+### 变更
+- 仓库地址从 `3tarl1ght/macdock-chinese` 迁到 `3tarl1ght/MacDock-CN`：`Cargo.toml` 的 `repository`、README
+  链接、`src/update.rs` 的更新源同步修改。仓库不再是 GitHub fork，上游更新仍通过 `upstream` 远程合并。
+- **从 0.6.2-cn1 / cn2 升级需要手动下载一次**：这两个版本内置的更新源仍指向已删除的旧仓库地址。
 
 ## [0.6.2-cn2] - 2026-12-02
 
@@ -38,7 +55,7 @@ Each release on GitHub uses its section from this file as its notes.
 
 ## [0.6.2-cn1] - 2026-12-02
 
-本仓库 `macdock-chinese` 的第一个自行发布版本，基于上游 0.6.1。
+本仓库（当时名为 `macdock-chinese`）的第一个自行发布版本，基于上游 0.6.1。
 
 ### 新增
 - 简体中文界面：菜单栏、苹果菜单、程序坞右键菜单、启动台与 Apps 窗口、设置面板、Wi-Fi 弹层、电池与无线设备
@@ -365,9 +382,10 @@ First public release: a macOS-style dock (magnification, genie minimize and rest
 attention bounce, recent apps and a Downloads stack) and menu bar (battery, Wi-Fi, Control Center, tray icons and
 AI usage flyouts) for Windows 11, written in Rust.
 
-[Unreleased]: https://github.com/3tarl1ght/macdock-chinese/commits/master
-[0.6.2-cn2]: https://github.com/3tarl1ght/macdock-chinese/compare/v0.6.2-cn1...v0.6.2-cn2
-[0.6.2-cn1]: https://github.com/3tarl1ght/macdock-chinese/releases/tag/v0.6.2-cn1
+[Unreleased]: https://github.com/3tarl1ght/MacDock-CN/commits/master
+[0.6.2-cn3]: https://github.com/3tarl1ght/MacDock-CN/compare/v0.6.2-cn2...v0.6.2-cn3
+[0.6.2-cn2]: https://github.com/3tarl1ght/MacDock-CN/releases/tag/v0.6.2-cn2
+[0.6.2-cn1]: https://github.com/3tarl1ght/MacDock-CN/releases/tag/v0.6.2-cn1
 [0.6.1]: https://github.com/GodrezJr2/MacDock/compare/v0.6.0...v0.6.1
 [0.6.0]: https://github.com/GodrezJr2/MacDock/compare/v0.5.4...v0.6.0
 [0.5.4]: https://github.com/GodrezJr2/MacDock/compare/v0.5.3...v0.5.4

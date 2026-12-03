@@ -8,11 +8,11 @@ use std::time::Duration;
 
 use crate::i18n::{fill, fill_all, t};
 
-/// The GitHub repository the update check asks for releases. This fork builds and publishes its own, so it points
+/// The GitHub repository the update check asks for releases. This branch builds and publishes its own, so it points
 /// here and never at upstream; another build can override it with `MACDOCK_UPDATE_REPO=owner/name`.
 const REPO: &str = match option_env!("MACDOCK_UPDATE_REPO") {
     Some(repo) => repo,
-    None => "3tarl1ght/macdock-chinese",
+    None => "3tarl1ght/MacDock-CN",
 };
 pub const CURRENT: &str = env!("CARGO_PKG_VERSION");
 

@@ -57,6 +57,6 @@ jobs:
 
             合并前请检查：
             - `Cargo.toml` / `CHANGELOG.md` 的版本号是否改成 `<上游版本>-cn<N>`
-            - `src/update.rs` 的更新源是否仍是 `3tarl1ght/macdock-chinese`
+            - `src/update.rs` 的更新源是否仍是 `3tarl1ght/MacDock-CN`
             - 上游新增的界面字符串是否已补中文（`src/i18n.rs`）
             - `cargo build --release` 能过

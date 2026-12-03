@@ -1,6 +1,7 @@
-> **MacDock 中文版 · macdock-chinese**　macOS 风格 Windows 11 程序坞的简体中文分支，由
+> **MacDock 中文版 · MacDock-CN**　macOS 风格 Windows 11 程序坞的简体中文分支，由
 > [3tarl1ght](https://github.com/3tarl1ght) 维护，**非官方版本**，与原作者 Jayson Christopher Lim、Apple Inc.
-> 均无隶属关系。安装包只从本仓库 [Releases](https://github.com/3tarl1ght/macdock-chinese/releases) 下载，
+> 均无隶属关系。本仓库是独立仓库（非 GitHub fork），通过 `upstream` 远程增量合并上游改动。
+> 安装包只从本仓库 [Releases](https://github.com/3tarl1ght/MacDock-CN/releases) 下载，
 > 由本仓库 GitHub Actions 自行编译并附 SHA-256 校验。原始代码为 MIT 协议，保留原作者版权声明；
 > 本项目仅供学习交流，请勿用于商业用途。
 
@@ -183,7 +184,7 @@ Wi-Fi 与蓝牙开关、深色模式、Windows 电源模式、亮度和音量，
 
 ## 安装
 
-**下载安装包：** 到本仓库的 [最新 Release](https://github.com/3tarl1ght/macdock-chinese/releases/latest)
+**下载安装包：** 到本仓库的 [最新 Release](https://github.com/3tarl1ght/MacDock-CN/releases/latest)
 下载 `macdock.exe` 直接运行，只支持 Windows 11，不用装别的东西。每个版本都由 GitHub Actions 从对应 tag 编译，
 各版本改了什么见 [CHANGELOG.md](CHANGELOG.md)。
 
@@ -196,8 +197,8 @@ Wi-Fi 与蓝牙开关、深色模式、Windows 电源模式、亮度和音量，
    ```
 3. 开一个新终端，编译并运行：
    ```powershell
-   git clone https://github.com/3tarl1ght/macdock-chinese.git
-   cd macdock-chinese
+   git clone https://github.com/3tarl1ght/MacDock-CN.git
+   cd MacDock-CN
    cargo build --release
    .\target\release\macdock.exe
    ```
@@ -371,8 +372,9 @@ git push origin v0.6.2-cn2
 
 | 版本 | 日期 | 要点 |
 | --- | --- | --- |
-| [0.6.2-cn2](https://github.com/3tarl1ght/macdock-chinese/releases/tag/v0.6.2-cn2) | 2026-12-02 | 补齐 AI 用量与电池弹层、Wi-Fi 状态、菜单栏对话框、更新器错误提示的中文；小组件与电池菜单补词条；时长格式随语言变化 |
-| [0.6.2-cn1](https://github.com/3tarl1ght/macdock-chinese/releases/tag/v0.6.2-cn1) | 2026-12-02 | 首个自行发布版：完整简体中文界面、中文日期、控制中心与托盘弹层的翻译修复、空白图标位与纯白图标修复、更新源自托管、自行编译 Release |
+| [0.6.2-cn3](https://github.com/3tarl1ght/MacDock-CN/releases/tag/v0.6.2-cn3) | 2026-12-03 | 仓库迁出 fork 改为独立仓库 `MacDock-CN`；菜单栏输入语言指示、电池小组件防抖、动态壁纸跟随；更新检查按 `-cnN` 比较 |
+| [0.6.2-cn2](https://github.com/3tarl1ght/MacDock-CN/releases/tag/v0.6.2-cn2) | 2026-12-02 | 补齐 AI 用量与电池弹层、Wi-Fi 状态、菜单栏对话框、更新器错误提示的中文；小组件与电池菜单补词条；时长格式随语言变化 |
+| [0.6.2-cn1](https://github.com/3tarl1ght/MacDock-CN/releases/tag/v0.6.2-cn1) | 2026-12-02 | 首个自行发布版：完整简体中文界面、中文日期、控制中心与托盘弹层的翻译修复、空白图标位与纯白图标修复、更新源自托管、自行编译 Release |
 | [0.6.1](https://github.com/GodrezJr2/MacDock/releases/tag/v0.6.1) | 2026-12-02 | 上游版本：程序坞加入无线设备电量小组件 |
 | [0.6.0](https://github.com/GodrezJr2/MacDock/releases/tag/v0.6.0) | 2026-11-28 | 上游版本 |
 
