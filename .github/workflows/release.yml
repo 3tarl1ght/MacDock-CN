@@ -6,6 +6,13 @@ on:
   push:
     # 推自己的版本 tag（如 v0.7.0）就构建并发布；应用内更新读的就是这个 Release。
     tags: ["v*"]
+  # GitHub 偶尔漏掉 tag push 事件时，可从 Actions 页面手动补发同一个 tag。
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "要发布的 tag，例如 v0.10.2"
+        required: true
+        type: string
 
 permissions:
   contents: write
@@ -13,8 +20,12 @@ permissions:
 jobs:
   release:
     runs-on: windows-latest
+    env:
+      TAG: ${{ inputs.tag || github.ref_name }}
     steps:
       - uses: actions/checkout@v5
+        with:
+          ref: ${{ inputs.tag || github.ref_name }}
 
       # Same toolchain as the README: GNU target, no Visual Studio Build Tools, no vcruntime140.dll dependency.
       - name: Install Rust (GNU)
@@ -28,7 +39,7 @@ jobs:
       - name: Check tag matches Cargo.toml version
         shell: pwsh
         run: |
-          $tag = "${{ github.ref_name }}".TrimStart('v')
+          $tag = "$env:TAG".TrimStart('v')
           $ver = (Select-String -Path Cargo.toml -Pattern '^version = "(.+)"').Matches[0].Groups[1].Value
           if ($tag -ne $ver) { throw "Tag v$tag does not match Cargo.toml version $ver" }
           ./tools/release-notes.ps1 $tag | Out-Null # fails here, before the build, if CHANGELOG.md has no notes
@@ -48,7 +59,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          $tag = "${{ github.ref_name }}"
+          $tag = "$env:TAG"
           ./tools/release-notes.ps1 $tag | Set-Content -Encoding utf8 notes.md
           gh release create $tag `
             target\release\macdock.exe target\release\macdock.exe.sha256 `
