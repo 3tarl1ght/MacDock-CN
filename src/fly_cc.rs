@@ -232,7 +232,7 @@ impl Content for ControlCenter {
         (10.0, 10.0)
     }
     fn paper(&self) -> bool {
-        true
+        false
     }
     fn floating(&self) -> bool {
         true
@@ -381,12 +381,15 @@ impl Content for ControlCenter {
             }
             let h = 10.0 + title_h + 8.0 + 28.0 + 10.0;
             module(ui, 0.0, y, w, h, (0xA8, 0xBC, 0xD8));
-            ui.text(14.0, y + 10.0, title, 12.5, 600, ui.ink(0xFF), w - 54.0);
+            ui.text(14.0, y + 10.0, title, 12.5, 600, ui.ink(0xFF), w - 68.0);
             if id == ID_VOL {
                 // only this top-right button opens the Windows mixer; the title and the speaker icon are inert
-                let hov = ui.hit(ID_VOL_MIXER, w - 34.0, y + 6.0, 24.0, 24.0);
-                ui.circle(w - 22.0, y + 17.0, 11.0, if hov { white(0xFF) } else { white(0xE8) });
-                ui.glyph(w - 22.0, y + 17.0, '\u{203A}', 14.0, ui.ink(0xE0));
+                let hov = ui.hit(ID_VOL_MIXER, w - 52.0, y + 1.0, 44.0, 38.0);
+                let (cx, cy) = (w - 29.0, y + 20.0);
+                ui.circle(cx, cy, 16.0, white(if hov { 0x4A } else { 0x28 }));
+                // a drawn chevron, not a font glyph: the old 14 px mark read as a speck
+                ui.line(cx - 3.5, cy - 7.5, cx + 4.0, cy, 2.2, ui.ink(0xFF));
+                ui.line(cx + 4.0, cy, cx - 3.5, cy + 7.5, 2.2, ui.ink(0xFF));
             }
             let sy = y + 10.0 + title_h + 8.0;
             let v = self.drag.filter(|d| d.0 == id).map(|d| d.1).or(v).unwrap_or(0.0);

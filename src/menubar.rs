@@ -409,6 +409,8 @@ pub struct MenuBar {
     net: Net,
     tracking: bool,
     dirty: bool,
+    /// when the bar last sampled the actual pixels behind it, for the adaptive text colour
+    contrast_at: std::time::Instant,
     pub auto_hide_dock: bool,
 }
 
@@ -423,7 +425,7 @@ impl MenuBar {
             ai, ai_gen: u64::MAX, ai_label: String::new(), ai_pct: None, ai_live: false,
             surface: None, dark_text: false, slots: Vec::new(), hover: None, open: None, target: HWND::default(),
             app_name: "File Explorer".into(), names: HashMap::new(), clock: clock_text(), ime: String::new(), update: false, battery: b, net: n,
-            tracking: false, dirty: true, auto_hide_dock: false,
+            tracking: false, dirty: true, contrast_at: std::time::Instant::now(), auto_hide_dock: false,
         }
     }
 
@@ -600,6 +602,12 @@ impl MenuBar {
         if let Some(n) = net_now().filter(|n| *n != self.net) {
             self.net = n;
             self.dirty = true;
+        }
+        // A live wallpaper changes without WM_SETTINGCHANGE. Sample the real pixels under the bar so
+        // white/black text follows what is actually on screen, not just the Windows wallpaper file.
+        if self.contrast_at.elapsed() >= std::time::Duration::from_secs(2) {
+            self.contrast_at = std::time::Instant::now();
+            self.load_frost();
         }
     }
 
@@ -1222,18 +1230,36 @@ impl MenuBar {
         }
     }
 
-    /// Look at the wallpaper's top strip: bright means black content, as macOS does.
+    /// Look at the pixels actually behind the bar: bright means black content, as macOS does. The Windows
+    /// wallpaper file is only a fallback, because live wallpapers (Wallpaper Engine) never update it.
     fn load_frost(&mut self) {
-        let fw = 128u32;
-        let fh = (fw as f64 * self.screen_h / self.screen_w).round().max(1.0) as u32;
-        if let Some(fr) = gfx::wallpaper(fw, fh) {
-            let rows = ((fh as f64 * H / self.screen_h).ceil() as u32 + 1).min(fh);
-            let d = fr.data();
-            let n = (rows * fw) as usize;
-            let sum: f64 = (0..n).map(|p| p * 4).map(|i| 0.0722 * d[i] as f64 + 0.7152 * d[i + 1] as f64 + 0.2126 * d[i + 2] as f64).sum();
-            self.dark_text = n > 0 && sum / n as f64 / 255.0 > 0.62;
+        let bar_h = ((H * self.dpi) as u32).max(1);
+        // Sample the bar strip itself, not the widgets below it: the white clock face would otherwise
+        // make a dark wallpaper look bright and flip the text back to black.
+        let mut luma = gfx::capture_screen(0, 0, 320, bar_h).map(|p| {
+            let d = p.data();
+            let n = d.len() / 4;
+            let sum: f64 = (0..n).map(|i| i * 4).map(|i| 0.0722 * d[i] as f64 + 0.7152 * d[i + 1] as f64 + 0.2126 * d[i + 2] as f64).sum();
+            sum / n.max(1) as f64 / 255.0
+        });
+        if luma.is_none() {
+            let fw = 128u32;
+            let fh = (fw as f64 * self.screen_h / self.screen_w).round().max(1.0) as u32;
+            luma = gfx::wallpaper(fw, fh).map(|fr| {
+                let d = fr.data();
+                let rows = ((fh as f64 * H / self.screen_h).ceil() as u32 + 1).min(fh);
+                let n = (rows * fw) as usize;
+                let sum: f64 = (0..n).map(|i| i * 4).map(|i| 0.0722 * d[i] as f64 + 0.7152 * d[i + 1] as f64 + 0.2126 * d[i + 2] as f64).sum();
+                sum / n.max(1) as f64 / 255.0
+            });
         }
-        self.dirty = true;
+        if let Some(luma) = luma {
+            let dark = luma > 0.62;
+            if dark != self.dark_text {
+                self.dark_text = dark;
+                self.dirty = true;
+            }
+        }
     }
 
     fn draw_text(&self, pm: &mut Pixmap, s: &str, f: Font, x: f32, mid: f32) {

@@ -146,6 +146,27 @@ thread_local! {
     static PAPER: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     /// What is behind a floating panel, blurred: its glass modules are cut from this.
     static GLASS_BG: std::cell::RefCell<Option<Arc<Pixmap>>> = const { std::cell::RefCell::new(None) };
+    /// The floating panel sits on a dark backdrop: use the dock's clear glass and white ink. On a bright
+    /// backdrop the same glass gets a stronger shade so white text still reads.
+    static GLASS_DARK: std::cell::Cell<bool> = const { std::cell::Cell::new(true) };
+}
+
+/// Mean perceived brightness of a capture, 0..1.
+fn capture_luma(pm: &Pixmap) -> f32 {
+    let data = pm.data();
+    let n = data.len() / 4;
+    if n == 0 {
+        return 0.0;
+    }
+    let step = (n / 4096).max(1);
+    let mut sum = 0.0f32;
+    let mut count = 0u32;
+    for px in data.chunks_exact(4 * step) {
+        // BGRA
+        sum += 0.0722 * px[0] as f32 + 0.7152 * px[1] as f32 + 0.2126 * px[2] as f32;
+        count += 1;
+    }
+    sum / count.max(1) as f32 / 255.0
 }
 
 fn scaled(img: &Pixmap, dw: u32, dh: u32) -> Option<std::rc::Rc<Pixmap>> {
@@ -221,19 +242,23 @@ impl Ui<'_> {
         let (dx, dy, dw, dh) = ((self.ox + x) * s, (self.oy + y) * s, w * s, h * s);
         let bd = GLASS_BG.with(|b| b.borrow().clone());
         let paper = PAPER.with(std::cell::Cell::get);
-        let _ = tint;
         let mut drawn = false;
         if let Some(bd) = bd {
-            // exactly the dock / desktop-widget recipe: lens + one wash, no extra shadow or outline
+            // The dock's material: the desktop itself under a lens, a very light wash, then the two
+            // hairline rims. A dark backdrop gets almost no shade, so the wallpaper (and any window
+            // behind it) stays visible instead of turning into grey plastic.
             let band = (16.0 * s).min(dh * 0.35).max(2.0);
             if let Some((mut g, gx, gy)) = gfx::liquid_glass(&bd, dx, dy, dw, dh, r * s, band, (0.0, 0.0), (0.0, 0.0)) {
                 let gh = g.height() as f32;
                 if paper {
                     gfx::white_wash(&mut g, 0.0, gh, 0x72, 0x3C);
                 } else {
-                    gfx::shade_wash(&mut g, 0.0, gh, (0x20, 0x20, 0x24, 0x40), 0x20, 0x0E);
+                    let dark = GLASS_DARK.with(std::cell::Cell::get);
+                    let shade = if dark { 0x20 } else { 0x78 };
+                    gfx::shade_wash(&mut g, 0.0, gh, (0x12, 0x14, 0x18, shade), 0x14, if dark { 0x06 } else { 0x0A });
                 }
                 self.pm.draw_pixmap(gx, gy, g.as_ref(), &PixmapPaint::default(), Transform::identity(), None);
+                self.glass_rim(x, y, w, h, r, paper);
                 drawn = true;
             }
         }
@@ -246,6 +271,32 @@ impl Ui<'_> {
                 self.outline(x, y, w, h, r, 1.0, white(0x38));
             }
         }
+    }
+
+    /// The dock's edge treatment: a dark outside hairline plus a light inner rim that fades downward.
+    fn glass_rim(&mut self, x: f32, y: f32, w: f32, h: f32, r: f32, paper: bool) {
+        let hair = 1.0 / self.s;
+        self.outline(x, y, w, h, r, hair, (0, 0, 0, if paper { 0x20 } else { 0x38 }));
+        let inset = hair;
+        let Some(p) = gfx::rrect(x + inset, y + inset, w - 2.0 * inset, h - 2.0 * inset, r - inset) else { return };
+        let mut paint = Paint::default();
+        let top = if paper { 0x78 } else { 0x5C };
+        let bottom = if paper { 0x1C } else { 0x12 };
+        let Some(shader) = LinearGradient::new(
+            Point::from_xy(0.0, y),
+            Point::from_xy(0.0, y + h),
+            vec![
+                GradientStop::new(0.0, Color::from_rgba8(255, 255, 255, top)),
+                GradientStop::new(1.0, Color::from_rgba8(255, 255, 255, bottom)),
+            ],
+            SpreadMode::Pad,
+            Transform::identity(),
+        ) else {
+            return;
+        };
+        paint.shader = shader;
+        paint.anti_alias = true;
+        self.pm.stroke_path(&p, &paint, &Stroke { width: hair, ..Default::default() }, self.tf(), None);
     }
 
     /// Draw `f` into a layer clipped to (`x`, `y`, `w`, `h`), then put it down at `opacity`, scaled by `zoom`
@@ -685,6 +736,8 @@ pub struct Flyout {
     /// the blurred screen behind a floating panel (Control Center), for its glass modules
     backdrop: Option<Arc<Pixmap>>,
     backdrop_at: (i32, i32, u32, u32),
+    /// the window has been shown: never recapture glass from here, or the panel itself ends up in it
+    shown: bool,
     tracking: bool,
     pub stay_open: bool,
     /// a window panel: stays open, can be dragged, minimized and zoomed to fill the screen
@@ -714,7 +767,7 @@ impl Flyout {
         let mut f = Flyout {
             hwnd, kind, content, dpi: dpi as f32, right_px, top_px, screen_w_px, pos: (0, 0), mouse: None, hot: None,
             press: None, spots: Vec::new(), surface: None, stage_pm: None, glass: None, under: None, glass_h: 0.0,
-            backdrop: None, backdrop_at: (0, 0, 0, 0), tracking: false, stay_open: window, window, moved: None,
+            backdrop: None, backdrop_at: (0, 0, 0, 0), shown: false, tracking: false, stay_open: window, window, moved: None,
             full: false, view: (dpi as f32, 0.0, 0.0), stage: false, born: std::time::Instant::now(), anim_timer: false, last_anim: std::time::Instant::now(),
             scroll: 0.0, overflow: 0.0,
         };
@@ -724,6 +777,7 @@ impl Flyout {
         f.render();
         unsafe {
             let _ = ShowWindow(hwnd, SW_SHOW);
+            f.shown = true;
             let _ = SetForegroundWindow(hwnd);
             let _ = SetFocus(hwnd);
             let p = f.content.period_ms();
@@ -1133,10 +1187,29 @@ impl Flyout {
         self.pos = (x, y);
         if floating || paper {
             let key = (x, y, pw, total_h);
-            if self.backdrop.is_none() || self.backdrop_at != key {
+            let stale = self.backdrop.is_none() || self.backdrop_at != key;
+            // A floating panel must be photographed before it is shown. Once it is on screen a fresh
+            // capture would contain the panel itself (the old volume knob, old labels), which the
+            // glass would then show as a ghost behind the new frame.
+            if stale && (!floating || !self.shown) {
                 if let Some(mut bd) = gfx::capture_screen(x, y, pw, total_h) {
-                    gfx::blur(&mut bd, if floating { 6.0 } else { 16.0 } * s);
+                    if floating {
+                        GLASS_DARK.with(|d| d.set(capture_luma(&bd) < 0.55));
+                        // enough diffusion to hide a bright wallpaper patch, still clear like the dock
+                        gfx::blur(&mut bd, 3.0 * s);
+                    } else {
+                        gfx::blur(&mut bd, 16.0 * s);
+                    }
                     self.backdrop = Some(Arc::new(bd));
+                    self.backdrop_at = key;
+                }
+            }
+            if floating && self.backdrop.is_none() {
+                // no pre-show capture: use the wallpaper rather than photographing our own window
+                if let Some(mut wp) = gfx::wallpaper(pw, total_h) {
+                    GLASS_DARK.with(|d| d.set(capture_luma(&wp) < 0.55));
+                    gfx::soften(&mut wp);
+                    self.backdrop = Some(Arc::new(wp));
                     self.backdrop_at = key;
                 }
             }
@@ -1343,7 +1416,12 @@ pub fn snapshot(content: &mut dyn Content, s: f32) -> (u32, u32, Vec<u8>) {
     }
     let mut pm = bg.clone();
     let mut frosted = bg.clone();
-    gfx::blur(&mut frosted, if floating { 6.0 } else { 12.0 } * s);
+    if floating {
+        GLASS_DARK.with(|d| d.set(capture_luma(&frosted) < 0.55));
+        gfx::blur(&mut frosted, 3.0 * s);
+    } else {
+        gfx::blur(&mut frosted, 12.0 * s);
+    }
     if floating {
         GLASS_BG.with(|b| *b.borrow_mut() = Some(Arc::new(frosted)));
     } else if let Some(path) = gfx::rrect(MARGIN * s, MARGIN * s, w * s, panel_h * s, 16.0 * s) {
