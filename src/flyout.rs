@@ -1316,6 +1316,21 @@ impl Flyout {
         self.content.placed(&self.spots, (x + (ox * s) as i32, y + (oy * s) as i32), s);
 
         if self.surface.as_ref().is_none_or(|sf| sf.w != pw || sf.h != total_h) {
+            // Resize the real window before the layered paint, so a taller previous frame cannot
+            // leave a strip of old icons below the new one (seen when the tray grew during hosting).
+            if self.surface.is_some() {
+                unsafe {
+                    let _ = SetWindowPos(
+                        self.hwnd,
+                        HWND::default(),
+                        x,
+                        y,
+                        pw as i32,
+                        total_h as i32,
+                        SWP_NOZORDER | SWP_NOACTIVATE | SWP_NOCOPYBITS,
+                    );
+                }
+            }
             self.surface = Surface::new(pw, total_h);
         }
         // opening: fade in and grow from 96% towards the menu bar item (or the middle, for centred panels)

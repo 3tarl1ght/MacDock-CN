@@ -120,6 +120,11 @@ impl Content for TrayFly {
             }
             let title = hot_tip.unwrap_or_else(|| t("Background apps").to_string());
             ui.text_mid(2.0, 9.0, &title, 13.0, 600, ui.ink(0xF2), w - 34.0);
+            // Keep three rows from the first frame: tray hosting fills in one app at a time, and a
+            // panel that grew from one row to three left a strip of the old surface flickering below
+            // it. Three rows cover the usual 15 icons; more still grow, which is rare.
+            let ch = CELL - 6.0;
+            let rows = n.div_ceil(5).max(3) as f32;
             let mut y = 22.0;
             if n == 0 {
                 let msg = if !self.hosted {
@@ -131,9 +136,8 @@ impl Content for TrayFly {
                 };
                 y += 6.0;
                 let lh = ui.text_wrap(4.0, y, msg, 12.0, 400, ui.ink(0x80), w - 8.0);
-                return y + lh + 2.0;
+                return (22.0 + rows * ch + 2.0).max(y + lh + 2.0);
             }
-            let ch = CELL - 6.0;
             for (i, ic) in visible.iter().enumerate() {
                 let (cx, cy) = ((i % 5) as f32 * CELL, y + (i / 5) as f32 * ch);
                 let id = ID_ICON + i as u32;
@@ -149,7 +153,7 @@ impl Content for TrayFly {
                 }
                 shown.push((ic.hwnd, ic.uid));
             }
-            y += n.div_ceil(5) as f32 * ch;
+            y += rows * ch;
             y
         });
         self.shown = shown;
