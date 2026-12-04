@@ -3,6 +3,8 @@
 
 use std::time::Instant;
 
+use tiny_skia::Pixmap;
+
 use crate::flyout::{Cmd, Content, Spot, Ui};
 use crate::i18n::t;
 use crate::tray;
@@ -41,6 +43,43 @@ impl TrayFly {
             }
         });
     }
+}
+
+/// Tray icons are often a white monochrome glyph (the Windows volume, security shield and similar).
+/// On the light notification panel that is invisible, so paint a mostly grey icon in dark ink and
+/// leave genuinely coloured icons alone.
+fn dark_icon(img: &Pixmap) -> Option<Pixmap> {
+    let (mut opaque, mut sat_sum, mut lum_sum) = (0u32, 0u32, 0u32);
+    for px in img.data().chunks_exact(4) {
+        let a = px[3] as u32;
+        if a < 24 {
+            continue;
+        }
+        opaque += 1;
+        // tiny-skia stores premultiplied BGRA: undo the alpha before judging the colour
+        let (b, g, r) = ((px[0] as u32 * 255 / a), (px[1] as u32 * 255 / a), (px[2] as u32 * 255 / a));
+        sat_sum += r.max(g).max(b) - r.min(g).min(b);
+        lum_sum += (r + g + b) / 3;
+    }
+    if opaque == 0 {
+        return None;
+    }
+    // Average, not a count: white glyphs often have a little coloured ClearType fringe, while a
+    // genuinely coloured app icon carries most of its area in a saturated colour.
+    if sat_sum / opaque > 22 || lum_sum / opaque < 80 {
+        return None;
+    }
+    let mut out = img.clone();
+    for px in out.data_mut().chunks_exact_mut(4) {
+        let a = px[3] as u32;
+        if a == 0 {
+            continue;
+        }
+        px[0] = (0x20 * a / 255) as u8;
+        px[1] = (0x1C * a / 255) as u8;
+        px[2] = (0x1B * a / 255) as u8;
+    }
+    Some(out)
 }
 
 impl Content for TrayFly {
@@ -103,6 +142,8 @@ impl Content for TrayFly {
                 }
                 if let Some(img) = &ic.image {
                     if !ic.flash {
+                        let dark = dark_icon(img);
+                        let img = dark.as_ref().unwrap_or(img);
                         ui.image(img, cx + (CELL - 20.0) / 2.0, cy + (ch - 20.0) / 2.0, 20.0, 20.0);
                     }
                 }
@@ -195,5 +236,28 @@ mod tests {
         let (w, h, px) = crate::flyout::snapshot(&mut f, 1.25);
         let path = format!(r"{}\target\tray_light.png", env!("CARGO_MANIFEST_DIR"));
         assert!(crate::gfx::save_png(&path, w, h, &px));
+    }
+
+    fn solid(bgra: [u8; 4]) -> Pixmap {
+        let mut p = Pixmap::new(2, 2).unwrap();
+        for px in p.data_mut().chunks_exact_mut(4) {
+            px.copy_from_slice(&bgra);
+        }
+        p
+    }
+
+    #[test]
+    fn white_monochrome_tray_icon_is_darkened() {
+        let white = solid([0xFF, 0xFF, 0xFF, 0xFF]);
+        let dark = dark_icon(&white).expect("a white glyph should get a dark copy");
+        for px in dark.data().chunks_exact(4) {
+            assert!(px[0] < 0x40 && px[1] < 0x40 && px[2] < 0x40);
+        }
+    }
+
+    #[test]
+    fn coloured_tray_icon_is_kept() {
+        let red = solid([0x20, 0x20, 0xE0, 0xFF]);
+        assert!(dark_icon(&red).is_none());
     }
 }

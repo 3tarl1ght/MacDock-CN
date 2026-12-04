@@ -14,7 +14,10 @@ use windows::Win32::System::Power::{GetSystemPowerStatus, SetSuspendState, SYSTE
 use windows::Win32::System::Registry::*;
 use windows::Win32::System::Shutdown::LockWorkStation;
 use windows::Win32::System::SystemInformation::GetLocalTime;
-use windows::Win32::UI::Input::KeyboardAndMouse::{keybd_event, TrackMouseEvent, KEYBD_EVENT_FLAGS, KEYEVENTF_KEYUP, TME_LEAVE, TRACKMOUSEEVENT};
+use windows::Win32::UI::Input::KeyboardAndMouse::{
+    keybd_event, GetKeyboardLayout, GetKeyboardLayoutList, HKL, LoadKeyboardLayoutW, TrackMouseEvent, KEYBD_EVENT_FLAGS,
+    KEYEVENTF_KEYUP, KLF_ACTIVATE, TME_LEAVE, TRACKMOUSEEVENT,
+};
 use windows::Win32::UI::Shell::{ABE_TOP, ABM_NEW, ABM_QUERYPOS, ABM_REMOVE, ABM_SETPOS, APPBARDATA};
 use windows::Win32::UI::WindowsAndMessaging::*;
 
@@ -244,23 +247,96 @@ fn net_now() -> Option<Net> {
 
 /// The input language of the window in front, as short as the taskbar's old indicator: 中 for a Chinese
 /// layout, ENG for English, the two kana for Japanese and Korean, the language id otherwise.
-fn layout_label(h: HWND) -> String {
-    use windows::Win32::UI::Input::KeyboardAndMouse::GetKeyboardLayout;
-    if h.is_invalid() {
-        return String::new();
-    }
-    let mut pid = 0u32;
-    let tid = unsafe { GetWindowThreadProcessId(h, Some(&mut pid)) };
-    if tid == 0 {
-        return String::new();
-    }
-    let hkl = unsafe { GetKeyboardLayout(tid) };
-    match (hkl.0 as u32) & 0xFFFF {
+fn layout_name(hkl: HKL) -> String {
+    match (hkl.0 as usize & 0xFFFF) as u32 {
         0x0804 | 0x0404 | 0x0C04 | 0x1004 | 0x1404 => "中".into(),
         0x0409 => "ENG".into(),
         0x0411 => "あ".into(),
         0x0412 => "한".into(),
         lang => format!("{lang:04X}"),
+    }
+}
+
+fn layout_label(h: HWND) -> String {
+    if h.is_invalid() {
+        return String::new();
+    }
+    let tid = unsafe { GetWindowThreadProcessId(h, None) };
+    if tid == 0 {
+        return String::new();
+    }
+    layout_name(unsafe { GetKeyboardLayout(tid) })
+}
+
+fn keyboard_layouts() -> Vec<HKL> {
+    let n = unsafe { GetKeyboardLayoutList(None) };
+    if n <= 0 {
+        return Vec::new();
+    }
+    let mut list = vec![HKL(std::ptr::null_mut()); n as usize];
+    let got = unsafe { GetKeyboardLayoutList(Some(&mut list)) };
+    list.truncate(got.max(0) as usize);
+    list
+}
+
+/// The focused child receives `WM_INPUTLANGCHANGEREQUEST`; the top-level window is only a fallback.
+fn focus_of(h: HWND) -> HWND {
+    let tid = unsafe { GetWindowThreadProcessId(h, None) };
+    if tid == 0 {
+        return h;
+    }
+    // GUITHREADINFO has no Default in the windows crate: zero it, then set cbSize.
+    let mut gti: GUITHREADINFO = unsafe { std::mem::zeroed() };
+    gti.cbSize = std::mem::size_of::<GUITHREADINFO>() as u32;
+    if unsafe { GetGUIThreadInfo(tid, &mut gti) }.is_ok() && !gti.hwndFocus.is_invalid() {
+        gti.hwndFocus
+    } else {
+        h
+    }
+}
+
+/// Switch the foreground app to the next keyboard layout. A Chinese-only install has nothing for
+/// Win+Space to cycle, so load the standard US layout once; that is also what makes the label turn
+/// from 中 to ENG instead of the button doing nothing.
+fn cycle_layout(h: HWND) -> Option<String> {
+    if h.is_invalid() {
+        return None;
+    }
+    let tid = unsafe { GetWindowThreadProcessId(h, None) };
+    if tid == 0 {
+        return None;
+    }
+    let cur = unsafe { GetKeyboardLayout(tid) };
+    let mut list = keyboard_layouts();
+    let has_eng = list.iter().any(|l| (l.0 as usize & 0xFFFF) as u32 == 0x0409);
+    if !has_eng {
+        // A single Chinese input method: add English, then switch to it directly.
+        if let Ok(eng) = unsafe { LoadKeyboardLayoutW(w!("00000409"), KLF_ACTIVATE) } {
+            let focus = focus_of(h);
+            if unsafe { PostMessageW(focus, WM_INPUTLANGCHANGEREQUEST, WPARAM(0), LPARAM(eng.0 as isize)) }.is_ok() {
+                return Some(layout_name(eng));
+            }
+        }
+        list.clear();
+    }
+    if list.len() < 2 {
+        // Only English (or nothing) is loaded: add the Chinese layout as the way back.
+        let other = if (cur.0 as usize & 0xFFFF) as u32 == 0x0409 { w!("00000804") } else { w!("00000409") };
+        if let Ok(hkl) = unsafe { LoadKeyboardLayoutW(other, KLF_ACTIVATE) } {
+            let focus = focus_of(h);
+            if unsafe { PostMessageW(focus, WM_INPUTLANGCHANGEREQUEST, WPARAM(0), LPARAM(hkl.0 as isize)) }.is_ok() {
+                return Some(layout_name(hkl));
+            }
+        }
+        return None;
+    }
+    let i = list.iter().position(|l| *l == cur).unwrap_or(0);
+    let next = list[(i + 1) % list.len()];
+    let focus = focus_of(h);
+    if unsafe { PostMessageW(focus, WM_INPUTLANGCHANGEREQUEST, WPARAM(0), LPARAM(next.0 as isize)) }.is_ok() {
+        Some(layout_name(next))
+    } else {
+        None
     }
 }
 
@@ -789,9 +865,15 @@ impl MenuBar {
             Item::Search => return Some(BarAct::Flyout(Extra::Spotlight, l, r)),
             Item::Apps => return Some(BarAct::Flyout(Extra::Launchpad, l, r)),
             Item::Ime => {
-                // the taskbar's old language indicator did the same: Win+Space cycles the input language
-                key(&[0x5B, 0x20]);
-                self.ime = layout_label(self.target);
+                // Switch the app in front, not a synthetic Win+Space that a Chinese-only install cannot answer.
+                let h = if self.target.is_invalid() { unsafe { GetForegroundWindow() } } else { self.target };
+                if let Some(name) = cycle_layout(h) {
+                    self.ime = name;
+                } else {
+                    // Last resort for an IMM-only IME: a lone Shift toggles its Chinese/English mode.
+                    key(&[0x10]);
+                    self.ime = layout_label(h);
+                }
                 self.dirty = true;
                 return None;
             }
