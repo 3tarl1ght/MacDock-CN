@@ -1345,7 +1345,11 @@ impl Dock {
             fg = self.last_app;
         }
         // a just-minimized last window can still be "foreground" while iconic: that one wants restoring
-        if !unsafe { IsIconic(fg) }.as_bool() && it.wins.iter().any(|w| w.hwnd == fg) {
+        // Only for an app with a single window, though. With several, one of them can be a new-message
+        // popup that took the foreground (WeChat does exactly this): minimizing the app then made both
+        // the popup and the chat window vanish at once and the icon looked dead. With several windows a
+        // click brings the main one forward instead.
+        if it.wins.len() == 1 && !unsafe { IsIconic(fg) }.as_bool() && it.wins.iter().any(|w| w.hwnd == fg) {
             return Some(Act::Minimize { fg, wins: it.wins.iter().map(|w| w.hwnd).collect() });
         }
         let iconic = |h| unsafe { IsIconic(h) }.as_bool();
@@ -1356,12 +1360,31 @@ impl Dock {
     /// app is an app switch and must not replay the genie. The genie is only for windows that are
     /// actually coming back out of the dock.
     fn restore_plan(wins: &[AppWindow], iconic: impl Fn(HWND) -> bool) -> Option<Act> {
-        if let Some(front) = wins.iter().find(|w| !iconic(w.hwnd)).map(|w| w.hwnd) {
-            return Some(Act::Restore { front, minimized: Vec::new() });
+        // The app's real window is the biggest one that is not a small popup: a new-message window or a
+        // tool panel in front of WeChat is not what a click on its icon is asking for. Failing that, the
+        // biggest minimized window, and only then whatever there is.
+        let area = |w: &AppWindow| Self::window_area(w.hwnd);
+        let main = wins
+            .iter()
+            .filter(|w| !iconic(w.hwnd) && area(w) >= 300 * 200)
+            .max_by_key(|w| area(w))
+            .or_else(|| wins.iter().filter(|w| iconic(w.hwnd)).max_by_key(|w| area(w)))
+            .or_else(|| wins.iter().max_by_key(|w| area(w)))?;
+        if !iconic(main.hwnd) {
+            return Some(Act::Restore { front: main.hwnd, minimized: Vec::new() });
         }
         let minimized: Vec<HWND> = wins.iter().map(|w| w.hwnd).filter(|&h| iconic(h)).collect();
-        let front = *minimized.first()?;
-        Some(Act::Restore { front, minimized })
+        Some(Act::Restore { front: main.hwnd, minimized })
+    }
+
+    /// A window's area on screen, 0 when it cannot be read. A minimized window is parked at -32000 and
+    /// reports a tiny rect, so the biggest one is the window still showing.
+    fn window_area(h: HWND) -> i64 {
+        let mut r = windows::Win32::Foundation::RECT::default();
+        if unsafe { GetWindowRect(h, &mut r) }.is_err() || r.right <= r.left || r.bottom <= r.top {
+            return 0;
+        }
+        (r.right - r.left) as i64 * (r.bottom - r.top) as i64
     }
 
     /// Screen rect (DIPs) of the dock icon that owns a window, for the genie to aim at.
