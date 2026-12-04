@@ -149,24 +149,39 @@ thread_local! {
     /// The floating panel sits on a dark backdrop: use the dock's clear glass and white ink. On a bright
     /// backdrop the same glass gets a stronger shade so white text still reads.
     static GLASS_DARK: std::cell::Cell<bool> = const { std::cell::Cell::new(true) };
+    /// A bright window is behind the panel: smoke the glass so a white page does not turn it milky.
+    static GLASS_DENSE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
-/// Mean perceived brightness of a capture, 0..1.
-fn capture_luma(pm: &Pixmap) -> f32 {
+/// Mean perceived brightness of a capture and the share of clearly bright pixels, both 0..1.
+fn capture_stats(pm: &Pixmap) -> (f32, f32) {
     let data = pm.data();
     let n = data.len() / 4;
     if n == 0 {
-        return 0.0;
+        return (0.0, 0.0);
     }
     let step = (n / 4096).max(1);
     let mut sum = 0.0f32;
+    let mut bright = 0u32;
     let mut count = 0u32;
     for px in data.chunks_exact(4 * step) {
         // BGRA
-        sum += 0.0722 * px[0] as f32 + 0.7152 * px[1] as f32 + 0.2126 * px[2] as f32;
+        let luma = 0.0722 * px[0] as f32 + 0.7152 * px[1] as f32 + 0.2126 * px[2] as f32;
+        sum += luma;
+        if luma > 0.72 * 255.0 {
+            bright += 1;
+        }
         count += 1;
     }
-    sum / count.max(1) as f32 / 255.0
+    let count = count.max(1) as f32;
+    (sum / count / 255.0, bright as f32 / count)
+}
+
+/// Pick the clear dock tint on dark wallpapers and a smoked one when a white window fills the backdrop.
+fn set_glass_stats(bd: &Pixmap) {
+    let (mean, bright) = capture_stats(bd);
+    GLASS_DARK.with(|d| d.set(mean < 0.55));
+    GLASS_DENSE.with(|d| d.set(mean >= 0.55 || bright > 0.12));
 }
 
 fn scaled(img: &Pixmap, dw: u32, dh: u32) -> Option<std::rc::Rc<Pixmap>> {
@@ -226,9 +241,9 @@ impl Ui<'_> {
         Transform::from_row(self.s, 0.0, 0.0, self.s, self.ox * self.s, self.oy * self.s)
     }
 
-    /// Text and hairline colour: dark ink on paper, white on the dark glass panels.
+    /// Text and hairline colour: dark ink on paper and on the light frosted glass, white on the dark glass.
     pub fn ink(&self, a: u8) -> (u8, u8, u8, u8) {
-        if PAPER.with(std::cell::Cell::get) {
+        if PAPER.with(std::cell::Cell::get) || GLASS_DENSE.with(std::cell::Cell::get) {
             (0x1B, 0x1C, 0x20, a)
         } else {
             white(a)
@@ -250,15 +265,19 @@ impl Ui<'_> {
             let band = (16.0 * s).min(dh * 0.35).max(2.0);
             if let Some((mut g, gx, gy)) = gfx::liquid_glass(&bd, dx, dy, dw, dh, r * s, band, (0.0, 0.0), (0.0, 0.0)) {
                 let gh = g.height() as f32;
+                let dense = GLASS_DENSE.with(std::cell::Cell::get);
                 if paper {
                     gfx::white_wash(&mut g, 0.0, gh, 0x72, 0x3C);
+                } else if dense {
+                    // A white page behind the panel: follow macOS and frost it light, with dark ink.
+                    gfx::white_wash(&mut g, 0.0, gh, 0xE6, 0xD2);
                 } else {
                     let dark = GLASS_DARK.with(std::cell::Cell::get);
                     let shade = if dark { 0x20 } else { 0x78 };
                     gfx::shade_wash(&mut g, 0.0, gh, (0x12, 0x14, 0x18, shade), 0x14, if dark { 0x06 } else { 0x0A });
                 }
                 self.pm.draw_pixmap(gx, gy, g.as_ref(), &PixmapPaint::default(), Transform::identity(), None);
-                self.glass_rim(x, y, w, h, r, paper);
+                self.glass_rim(x, y, w, h, r, paper || dense);
                 drawn = true;
             }
         }
@@ -266,6 +285,9 @@ impl Ui<'_> {
             if paper {
                 self.fill(x, y, w, h, r, white(0x86));
                 self.outline(x, y, w, h, r, 1.0, white(0xB0));
+            } else if GLASS_DENSE.with(std::cell::Cell::get) {
+                self.fill(x, y, w, h, r, (0xE8, 0xE8, 0xEC, 0xF0));
+                self.outline(x, y, w, h, r, 1.0, (0, 0, 0, 0x30));
             } else {
                 self.fill(x, y, w, h, r, (tint.0, tint.1, tint.2, 0x42));
                 self.outline(x, y, w, h, r, 1.0, white(0x38));
@@ -1003,6 +1025,8 @@ impl Flyout {
     /// The content is drawn straight over a copy of the backdrop at the zoom's scale (no second full-screen
     /// layer to transform), and the fade is the window's own opacity, so a frame costs about a copy and a draw.
     fn render_stage(&mut self, sw: i32, sh: i32) {
+        PAPER.with(|p| p.set(false));
+        GLASS_DENSE.with(|d| d.set(false));
         let (pw, ph) = (sw as u32, sh as u32);
         let s = self.dpi;
         let t = if motion() && self.content.motion() { (self.born.elapsed().as_secs_f32() * 1000.0 / STAGE_IN_MS).min(1.0) } else { 1.0 };
@@ -1149,6 +1173,9 @@ impl Flyout {
         let paper = self.content.paper();
         let floating = self.content.floating();
         PAPER.with(|p| p.set(paper));
+        if !floating {
+            GLASS_DENSE.with(|d| d.set(false));
+        }
         let w = self.content.width() - 2.0 * MARGIN; // the width includes the shadow margin, as in Flyout.cs
         let (padx, pady) = self.content.padding();
         let s = self.dpi;
@@ -1194,9 +1221,9 @@ impl Flyout {
             if stale && (!floating || !self.shown) {
                 if let Some(mut bd) = gfx::capture_screen(x, y, pw, total_h) {
                     if floating {
-                        GLASS_DARK.with(|d| d.set(capture_luma(&bd) < 0.55));
-                        // enough diffusion to hide a bright wallpaper patch, still clear like the dock
-                        gfx::blur(&mut bd, 3.0 * s);
+                        set_glass_stats(&bd);
+                        // frost the desktop enough that text and window edges behind do not read as ghosts
+                        gfx::blur(&mut bd, 10.0 * s);
                     } else {
                         gfx::blur(&mut bd, 16.0 * s);
                     }
@@ -1207,8 +1234,8 @@ impl Flyout {
             if floating && self.backdrop.is_none() {
                 // no pre-show capture: use the wallpaper rather than photographing our own window
                 if let Some(mut wp) = gfx::wallpaper(pw, total_h) {
-                    GLASS_DARK.with(|d| d.set(capture_luma(&wp) < 0.55));
-                    gfx::soften(&mut wp);
+                    set_glass_stats(&wp);
+                    gfx::blur(&mut wp, 10.0 * s);
                     self.backdrop = Some(Arc::new(wp));
                     self.backdrop_at = key;
                 }
@@ -1314,6 +1341,7 @@ impl Flyout {
     /// Full screen: an opaque backdrop over the whole monitor, the panel's content scaled up in its middle.
     fn render_full(&mut self, w: f32, panel_h: f32, padx: f32, pady: f32) {
         PAPER.with(|p| p.set(false));
+        GLASS_DENSE.with(|d| d.set(false));
         GLASS_BG.with(|b| *b.borrow_mut() = None);
         let (sw, sh) = unsafe { (GetSystemMetrics(SM_CXSCREEN), GetSystemMetrics(SM_CYSCREEN)) };
         let Some(mut pm) = Pixmap::new(sw as u32, sh as u32) else { return };
@@ -1386,6 +1414,7 @@ pub fn snapshot(content: &mut dyn Content, s: f32) -> (u32, u32, Vec<u8>) {
     let paper = content.paper();
     let floating = content.floating();
     PAPER.with(|p| p.set(paper));
+    GLASS_DENSE.with(|d| d.set(false));
     GLASS_BG.with(|b| *b.borrow_mut() = None);
     let mut spots = Vec::new();
     let mut scratch = Pixmap::new(pw, (1200.0 * s) as u32).unwrap();
@@ -1417,8 +1446,8 @@ pub fn snapshot(content: &mut dyn Content, s: f32) -> (u32, u32, Vec<u8>) {
     let mut pm = bg.clone();
     let mut frosted = bg.clone();
     if floating {
-        GLASS_DARK.with(|d| d.set(capture_luma(&frosted) < 0.55));
-        gfx::blur(&mut frosted, 3.0 * s);
+        set_glass_stats(&frosted);
+        gfx::blur(&mut frosted, 10.0 * s);
     } else {
         gfx::blur(&mut frosted, 12.0 * s);
     }

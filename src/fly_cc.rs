@@ -386,7 +386,7 @@ impl Content for ControlCenter {
                 // only this top-right button opens the Windows mixer; the title and the speaker icon are inert
                 let hov = ui.hit(ID_VOL_MIXER, w - 52.0, y + 1.0, 44.0, 38.0);
                 let (cx, cy) = (w - 29.0, y + 20.0);
-                ui.circle(cx, cy, 16.0, white(if hov { 0x4A } else { 0x28 }));
+                ui.circle(cx, cy, 16.0, ui.ink(if hov { 0x4A } else { 0x28 }));
                 // a drawn chevron, not a font glyph: the old 14 px mark read as a speck
                 ui.line(cx - 3.5, cy - 7.5, cx + 4.0, cy, 2.2, ui.ink(0xFF));
                 ui.line(cx + 4.0, cy, cx - 3.5, cy + 7.5, 2.2, ui.ink(0xFF));
@@ -474,7 +474,7 @@ fn slider(ui: &mut Ui, id: u32, x: f32, y: f32, w: f32, v: f32, g: char) {
     ui.fill(tx, cy - 2.5, tw, 5.0, 2.5, ui.ink(0x22));
     let fw = tw * v.clamp(0.0, 1.0);
     ui.fill(tx, cy - 2.5, fw, 5.0, 2.5, ui.ink(0x38));
-    ui.circle(tx + fw, cy, 9.5, white(0xFF));
+    ui.circle(tx + fw, cy, 9.5, ui.ink(0xFF));
     ui.glyph(x + 9.0, cy, g, 12.0, ui.ink(0xB0));
 }
 
