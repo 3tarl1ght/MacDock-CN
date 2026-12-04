@@ -11,6 +11,12 @@ Each release on GitHub uses its section from this file as its notes.
 
 暂无。
 
+## [0.10.6] - 2026-12-04
+
+### 修复
+- 每次收到托盘图标更新都重新读取位图，不再只比较 `hIcon` 数值；HICON 会被系统回收复用，
+  否则 WeGame 等图标偶尔会显示成之前缓存的「安全删除硬件」或音量图标。
+
 ## [0.10.5] - 2026-12-04
 
 ### 修复

@@ -268,11 +268,13 @@ fn on_notify(host: &mut Host, b: &[u8]) -> bool {
                     // (so the grid never reflows) but draw it blank, like Explorer's native blink.
                     ic.flash = true;
                 } else {
-                    if hicon != ic.hicon || ic.image.is_none() {
-                        if let Some(img) = icon_pixmap(hicon, 32) {
-                            ic.hicon = hicon;
-                            ic.image = Some(img);
-                        }
+                    // Read the bitmap on every update, even when hIcon has the same numeric value:
+                    // HICONs are recycled, so a destroyed icon's handle can already belong to the
+                    // Explorer volume or USB icon. Comparing handles then kept the old picture and
+                    // made WeGame and friends show as USB/volume.
+                    if let Some(img) = icon_pixmap(hicon, 32) {
+                        ic.hicon = hicon;
+                        ic.image = Some(img);
                     }
                     ic.flash = false;
                 }
