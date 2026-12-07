@@ -150,6 +150,8 @@ struct Widgets {
     spots: Vec<Spot>,
     festive: bool,
     paused: bool,
+    /// ticks since the glass was last cut, to re-cut it now and then under a live wallpaper
+    live_ticks: u8,
     dragging: bool,   // left button went down on a tile
     drag_moved: bool, // ... and the mouse has since moved past the click slop, so it is a drag
     drag_start: (i32, i32),
@@ -1571,7 +1573,18 @@ fn client_xy(lp: LPARAM) -> (f32, f32) {
 unsafe extern "system" fn wndproc(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
     match msg {
         WM_TIMER if wp.0 == TIMER_TICK => {
-            with(|w| w.render());
+            with(|w| {
+                // A live wallpaper app changes the desktop without a wallpaper event, so the frosted
+                // tiles kept the picture they were cut from at start-up. Cut them again every 30 s.
+                w.live_ticks = w.live_ticks.saturating_add(1);
+                if w.live_ticks >= 6 {
+                    w.live_ticks = 0;
+                    if crate::gfx::live_wallpaper() {
+                        w.glass = None;
+                    }
+                }
+                w.render();
+            });
             return LRESULT(0);
         }
         WM_WIDGET_DATA => {
@@ -1711,6 +1724,7 @@ pub fn start() {
             spots: Vec::new(),
             festive: false,
             paused: false,
+            live_ticks: 0,
             dragging: false,
             drag_moved: false,
             drag_start: (0, 0),
@@ -1747,7 +1761,7 @@ mod tests {
     fn fake(cfg: WidgetCfg) -> Widgets {
         Widgets {
             hwnd: HWND::default(), s: 1.5, cfg, rects: Vec::new(), pos: (900, 60), size: (1, 1), glass: None, faces: Vec::new(), surface: None,
-            cpu_prev: None, cpu: 0.0, shown: String::new(), spots: Vec::new(), festive: true, paused: false, dragging: false,
+            cpu_prev: None, cpu: 0.0, shown: String::new(), spots: Vec::new(), festive: true, paused: false, live_ticks: 0, dragging: false,
             drag_moved: false, drag_start: (0, 0), initial_pos: (0, 0),
         }
     }
