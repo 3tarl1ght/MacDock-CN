@@ -181,7 +181,10 @@ fn capture_stats(pm: &Pixmap) -> (f32, f32) {
 fn set_glass_stats(bd: &Pixmap) {
     let (mean, bright) = capture_stats(bd);
     GLASS_DARK.with(|d| d.set(mean < 0.55));
-    GLASS_DENSE.with(|d| d.set(mean >= 0.55 || bright > 0.12));
+    // The light, nearly opaque frost is for a backdrop that is bright over most of its area. A white
+    // window at one edge of the panel used to flip the whole Control Center to a white sheet over a
+    // dark desktop, so ask for both a bright mean and a large bright share.
+    GLASS_DENSE.with(|d| d.set(mean >= 0.62 && bright > 0.45));
 }
 
 fn scaled(img: &Pixmap, dw: u32, dh: u32) -> Option<std::rc::Rc<Pixmap>> {
@@ -1223,7 +1226,7 @@ impl Flyout {
                     if floating {
                         set_glass_stats(&bd);
                         // frost the desktop enough that text and window edges behind do not read as ghosts
-                        gfx::blur(&mut bd, 10.0 * s);
+                        gfx::blur(&mut bd, 14.0 * s);
                     } else {
                         gfx::blur(&mut bd, 16.0 * s);
                     }
