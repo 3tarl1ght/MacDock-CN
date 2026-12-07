@@ -419,7 +419,30 @@ pub fn measure(s: &str, f: Font) -> (i32, i32) {
     v
 }
 
+/// Whether the string has CJK characters. CJK glyphs fill the whole em box, so at the same pixel size
+/// they read a size or two larger than the Latin text beside them.
+fn has_cjk(s: &str) -> bool {
+    s.chars().any(|c| {
+        let u = c as u32;
+        (0x3000..=0x30FF).contains(&u)      // CJK punctuation, kana
+            || (0x3400..=0x4DBF).contains(&u) // extension A
+            || (0x4E00..=0x9FFF).contains(&u) // unified ideographs
+            || (0xF900..=0xFAFF).contains(&u) // compatibility ideographs
+            || (0xFF00..=0xFFEF).contains(&u) // fullwidth forms
+    })
+}
+
+/// The font with CJK text set 10% smaller, so it does not tower over Latin text of the same size.
+fn fitted(s: &str, f: Font) -> Font {
+    if has_cjk(s) {
+        Font { px: ((f.px as f32) * 0.9).round().max(1.0) as i32, ..f }
+    } else {
+        f
+    }
+}
+
 fn measure_gdi(s: &str, f: Font) -> (i32, i32) {
+    let f = fitted(s, f);
     unsafe {
         let dc = CreateCompatibleDC(HDC::default());
         let font = make_font(f);
@@ -465,6 +488,7 @@ pub fn text_ex(s: &str, f: Font, rgb: (u8, u8, u8)) -> Option<Pixmap> {
 }
 
 fn text_gdi(s: &str, f: Font, rgb: (u8, u8, u8)) -> Option<Pixmap> {
+    let f = fitted(s, f);
     unsafe {
         let dc = CreateCompatibleDC(HDC::default());
         let font = make_font(f);
